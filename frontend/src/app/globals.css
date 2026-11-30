@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root {
+  --surface: #f7f5fe;
+  --text: #201738;
+  --muted: #564d68;
+  --accent: #6634ba;
+  --line: #c9bcdd;
+  --highlight: #e8defc;
+}
+
+.dark {
+  --surface: #121022;
+  --text: #f5efff;
+  --muted: #c1b6d2;
+  --accent: #c5a6ff;
+  --line: #706080;
+  --highlight: #2e2049;
+}
+
+body {
+  background: radial-gradient(ellipse at 85% 10%, var(--highlight), var(--surface) 58%);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+}
+
+.language,
+.theme {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.language button,
+.theme select,
+.mode {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.65rem;
+}
+
+.language button,
+.theme select {
+  cursor: pointer;
+}
+
+.language button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--highlight);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.status {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.description,
+.mode {
+  color: var(--muted);
+}
+
+.mode {
+  width: fit-content;
+}

@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!eslint.config.mjs
+!postcss.config.mjs
+!messages/
+!messages/*.json
+!src/
+!src/**
+**/.env*
+**/*.pem
+**/*.key

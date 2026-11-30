@@ -1,7 +1,7 @@
 # AgentFlow Lab — Implementation Plan
 
 **Version:** 1.0  
-**Status:** Proposed for owner approval; implementation not started  
+**Status:** Implementation started\
 **Requirements:** [SPEC.md](SPEC.md) (approved planning baseline)  
 **Working instructions:** [AGENTS.md](AGENTS.md)
 
@@ -17,7 +17,7 @@ The specification is authoritative. The numerical defaults, library versions, ho
 
 | Milestone | Task | Deliverable | Depends on | Status |
 |---|---|---|---|---|
-| M0 — Foundation | 0.1 | Runnable monorepo and local setup | — | Not started |
+| M0 — Foundation (Complete) | 0.1 | Runnable monorepo and local setup | — | Complete |
 | M1 — Core vertical slice | 1.1 | Engine, persistence, sessions, REST/SSE and initial Support graph | 0.1 | Not started |
 | M1 — Core vertical slice | 1.2 | Visual workspace, event-driven graph/architecture and public shell | 1.1 | Not started |
 | M2 — Internal MVP | 2.1 | Complete Customer Support, real MCP and durable HITL | 1.2 | Not started |

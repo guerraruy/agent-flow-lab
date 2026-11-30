@@ -1,0 +1,10 @@
+{
+  "description": "A lab for running and inspecting agentic AI workflows.",
+  "status": "Foundation setup",
+  "liveDisabled": "Live Mode disabled",
+  "language": "Language",
+  "theme": "Theme",
+  "light": "Light",
+  "dark": "Dark",
+  "system": "System"
+}

@@ -1,0 +1,10 @@
+{
+  "description": "Um laboratório para executar e inspecionar fluxos de trabalho com agentes de IA.",
+  "status": "Configuração inicial",
+  "liveDisabled": "Modo Live desativado",
+  "language": "Idioma",
+  "theme": "Tema",
+  "light": "Claro",
+  "dark": "Escuro",
+  "system": "Sistema"
+}

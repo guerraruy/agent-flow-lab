@@ -1,0 +1,10 @@
+{
+  "description": "Un laboratorio per eseguire e analizzare flussi di lavoro con agenti di IA.",
+  "status": "Configurazione iniziale",
+  "liveDisabled": "Modalità Live disattivata",
+  "language": "Lingua",
+  "theme": "Tema",
+  "light": "Chiaro",
+  "dark": "Scuro",
+  "system": "Sistema"
+}
