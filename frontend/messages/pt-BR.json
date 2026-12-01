@@ -248,5 +248,76 @@
   "medianPrice": "Preço mediano das ofertas comparáveis",
   "topSegment": "Fatia do maior segmento na demanda base",
   "analysisAssumptions": "Premissas da análise",
-  "variableCost": "Custo variável por mês pago"
+  "variableCost": "Custo variável por mês pago",
+  "qualityGoal": "Objetivo da funcionalidade",
+  "qualityGoalHelp": "A simulação usa os requisitos do exemplo e inclui o objetivo editado na especificação.",
+  "qualityThreshold": "Nota mínima",
+  "qualityMaxIterations": "Número máximo de iterações",
+  "qualityIteration": "Iteração",
+  "qualityLatestScore": "Última nota",
+  "qualityStop": "Motivo da parada",
+  "qualityCycles": "Ciclos de revisão",
+  "qualityAccepted": "Aceita",
+  "qualityAcceptedHelp": "A especificação atingiu a nota exigida e passou pelas verificações obrigatórias. A nota expressa uma avaliação.",
+  "qualityNotAccepted": "Não aceita",
+  "qualityIterationLimit": "O limite de iterações foi atingido antes de cumprir os critérios de qualidade.",
+  "qualityHistory": "Evolução das notas",
+  "qualityVersion": "Versão",
+  "qualityAcceptedVersion": "Versão aceita",
+  "qualityBestVersion": "Melhor disponível",
+  "qualityRubric": "Rubrica de avaliação",
+  "qualityRubricHelp": "A nota geral é a média arredondada das cinco notas da rubrica.",
+  "qualityIssues": "Problemas identificados",
+  "qualityOutstanding": "Pendente",
+  "qualityResolved": "Resolvido",
+  "qualityFeedback": "Feedback para revisão",
+  "qualityNoIssues": "O avaliador não encontrou problemas nesta versão.",
+  "qualitySpecifications": "Especificações geradas",
+  "qualityCompare": "Comparar com",
+  "qualitySingleVersion": "Uma única versão",
+  "qualityRequirements": "Requisitos",
+  "qualityCriteria": "Critérios de aceitação",
+  "qualityGiven": "Dado",
+  "qualityWhen": "Quando",
+  "qualityThen": "Então",
+  "qualityFailureCases": "Casos de falha",
+  "qualityNoFailureCase": "Esta versão não especifica casos de falha.",
+  "generate_specification": "Gerador",
+  "generate_specificationHelp": "Elabora a especificação e aplica o feedback do avaliador à versão anterior.",
+  "evaluate_specification": "Avaliador",
+  "evaluate_specificationHelp": "Verifica a especificação com Python e a pontua pela rubrica. O feedback pode enviá-la de volta ao gerador.",
+  "finish_review": "Resultado da revisão",
+  "finish_reviewHelp": "Registra a versão aceita ou a melhor versão disponível ao atingir o limite de iterações.",
+  "qualityPythonHelp": "O Python verifica IDs ausentes de requisitos e critérios, duplicatas e itens fora do escopo.",
+  "qualityPresets": {
+    "password_reset": {
+      "goal": "Ajudar usuários a recuperar o acesso à conta com segurança.",
+      "optional": "Revogar sessões existentes após a redefinição."
+    },
+    "order_cancellation": {
+      "goal": "Permitir que clientes cancelem pedidos antes do envio.",
+      "optional": "Enviar um comprovante de cancelamento por e-mail."
+    },
+    "notification_preferences": {
+      "goal": "Dar aos usuários controle sobre notificações opcionais.",
+      "optional": "Permitir desativar notificações push opcionais separadamente."
+    }
+  },
+  "qualityRubricLabels": {
+    "coverage": "Cobertura dos requisitos",
+    "verifiability": "Verificabilidade",
+    "consistency": "Consistência",
+    "failure_cases": "Cobertura de falhas",
+    "scope": "Respeito ao escopo"
+  },
+  "qualityExecutionReasons": {
+    "execution_timeout": "O tempo de execução expirou.",
+    "graph_step_limit": "Limite de etapas do grafo atingido.",
+    "model_call_limit": "Limite de chamadas ao modelo atingido.",
+    "tool_call_limit": "Limite de chamadas de validação atingido.",
+    "event_limit": "Limite de eventos atingido.",
+    "visitor_cancelled": "Cancelada pelo visitante.",
+    "backend_interrupted": "Execução interrompida.",
+    "execution_failed": "Falha na execução."
+  }
 }

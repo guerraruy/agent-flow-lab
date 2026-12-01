@@ -4,10 +4,11 @@ import { Activity, ChevronDown, ChevronUp, GitBranch, ListTree, LockKeyhole, Pla
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { launchId, scenarioPath, supportId, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
+import { launchId, qualityId, scenarioId, scenarioPath, supportId, textLabel, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
 import { api, ApiError, running, type ApprovalDecision, type JsonObject, type Run, type Workflow } from "./api";
 import { speeds, type Speed } from "./events";
 import { LaunchInputs } from "./launch";
+import { QualityInputs, QualityProgress } from "./quality";
 import { Flow } from "./flow";
 import { Inspector, Overview, timeLabel, Trace } from "./inspection";
 import { observe, type Selection } from "./observations";
@@ -20,7 +21,7 @@ const views = [
   { id: "trace", icon: ListTree },
 ] as const;
 function optionLabel(value: string, copy: Copy) {
-  return Object.hasOwn(copy, value) ? copy[value as keyof Copy] : value;
+  return textLabel(copy, value) ?? value;
 }
 
 function selectInput(input: JsonObject) {
@@ -59,6 +60,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
   const approval = run?.pending_action;
   const supportInput = input && selectInput(input);
   const launch = id === launchId;
+  const quality = id === qualityId;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -177,8 +179,8 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
       <div className="workspace-heading">
         <div>
           <div className="eyebrow">{copy.catalogue}</div>
-          <h1>{workflow?.title[locale] ?? (launch ? copy.launchTitle : copy.support)}</h1>
-          <p>{launch ? copy.launchText : copy.supportText}</p>
+          <h1>{workflow?.title[locale] ?? (launch ? copy.launchTitle : quality ? copy.quality : copy.support)}</h1>
+          <p>{launch ? copy.launchText : quality ? copy.qualityText : copy.supportText}</p>
         </div>
         <div className="workspace-mode">
           <div><span className="sim-badge"><span />{copy.simulation}</span>
@@ -202,10 +204,11 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
             {loading === "ready" && workflow && input && <form className="config-form" onSubmit={start}>
               <label>{copy.scenarioField}
                 <select value={id} onChange={(event) => {
-                  router.push(scenarioPath(event.target.value === launchId ? launchId : supportId));
+                  router.push(scenarioPath(scenarioId(event.target.value)));
                 }}>
                   <option value={supportId}>{copy.support}</option>
                   <option value={launchId}>{copy.launchTitle}</option>
+                  <option value={qualityId}>{copy.quality}</option>
                 </select>
               </label>
               <label>{copy.preset}
@@ -218,6 +221,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
                 }}>{workflow.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.label[locale]}</option>)}</select>
               </label>
               {workflow.id === launchId ? <LaunchInputs workflow={workflow} input={input} setInput={setInput} copy={copy} />
+                : workflow.id === qualityId ? <QualityInputs workflow={workflow} input={input} setInput={setInput} copy={copy} />
                 : supportInput && <>
                   <label>{copy.orderId}
                     <input required value={supportInput.order_id} pattern={workflow.input_schema.properties.order_id.pattern}
@@ -295,6 +299,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
               <Square size={13} />{run?.cancel_requested || command === "cancelling" ? copy.cancelling : copy.cancel}
             </button>}
           </div>
+          {quality && run && <QualityProgress run={run} events={currentEvents} copy={copy} locale={locale} />}
           {error && <p role="alert" className="command-error">{error}</p>}
           {approval && <ApprovalPanel action={approval} copy={copy} locale={locale}
             busy={command !== null} decide={decide} />}

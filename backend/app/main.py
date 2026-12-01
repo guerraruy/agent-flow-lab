@@ -20,6 +20,7 @@ from app.integrations.support_mcp import support_mcp
 from app.persistence.executions import ExecutionStore
 from app.workflows.customer_support import SUPPORT
 from app.workflows.product_launch.graph import PRODUCT_LAUNCH
+from app.workflows.quality_review.graph import QUALITY_REVIEW
 
 
 @asynccontextmanager
@@ -52,7 +53,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await store.recover_orphans()
         async with support_mcp(url) as mcp:
             app.state.engine = ExecutionManager(
-                store, saver, (SUPPORT, PRODUCT_LAUNCH), mcp
+                store, saver, (SUPPORT, PRODUCT_LAUNCH, QUALITY_REVIEW), mcp
             )
             try:
                 yield

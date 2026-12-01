@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  BaseEdge, Controls, MarkerType, Position, ReactFlow, ReactFlowProvider,
+  BaseEdge, Controls, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider,
   getSmoothStepPath, useReactFlow, type Edge, type EdgeProps, type FitViewOptions, type Node, type NodeProps,
 } from "@xyflow/react";
-import { Braces, Cable, Calculator, CodeXml, Cpu, Database, GitBranch, GitMerge, Grid2X2, Hand, Monitor, Package, Plug, Receipt, Route, Send, Server, ShieldCheck, Table2, Truck, Workflow as WorkflowIcon } from "lucide-react";
+import { Braces, Cable, Calculator, CodeXml, Cpu, Database, FilePenLine, FileCheck2, GitBranch, GitMerge, Grid2X2, Hand, Monitor, Package, Plug, Receipt, Route, Send, Server, ShieldCheck, Table2, Truck, Workflow as WorkflowIcon } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { launchId, source, type Copy, type WorkflowId } from "../../lib/catalogue";
+import { launchId, qualityId, source, textLabel, type Copy, type WorkflowId } from "../../lib/catalogue";
 import type { ExecutionEvent } from "../../lib/execution-event";
 import type { Workflow } from "./api";
 import { componentLink, type Observations, type Selection } from "./observations";
@@ -23,6 +23,9 @@ const workflowNodes = {
   await_approval: { icon: Hand, detail: "await_approvalHelp", x: 225, y: 224, tone: "amber" },
   record_action: { icon: Database, detail: "record_actionHelp", x: 450, y: 224, tone: "teal" },
   respond: { icon: Send, detail: "respondHelp", x: 0, y: 224, tone: "cyan" },
+  generate_specification: { icon: FilePenLine, detail: "generate_specificationHelp", x: 0, y: 0, tone: "violet" },
+  evaluate_specification: { icon: ShieldCheck, detail: "evaluate_specificationHelp", x: 285, y: 0, tone: "violet" },
+  finish_review: { icon: FileCheck2, detail: "finish_reviewHelp", x: 285, y: 170, tone: "cyan" },
   validate_brief: { icon: ShieldCheck, detail: "validate_briefHelp", x: 0, y: 116, tone: "cyan" },
   market_analysis: { icon: Table2, detail: "market_analysisHelp", x: 225, y: 0, tone: "violet" },
   financial_analysis: { icon: Calculator, detail: "financial_analysisHelp", x: 225, y: 116, tone: "violet" },
@@ -55,13 +58,16 @@ type DiagramNode = Node<{
   retried: boolean;
 }, "lab">;
 
-type DiagramEdge = Edge<{ active: boolean; seen: boolean; reverse: boolean; pulse: number | undefined; mcp: boolean; offset: number }, "signal">;
+type DiagramEdge = Edge<{ active: boolean; seen: boolean; reverse: boolean; pulse: number | undefined; mcp: boolean; offset: number; label?: string }, "signal">;
 
 function LabNode({ data }: NodeProps<DiagramNode>) {
   const Icon = data.icon;
   return (
     <div className={`lab-node ${data.tone}`} data-state={data.state}>
-      {ports.map(({ position }) => <i key={position} className={`lab-port ${position}`} aria-hidden="true" />)}
+      {ports.flatMap((position) => (["source", "target"] as const).map((type) =>
+        <Handle key={`${position}-${type}`} id={position} position={position} type={type}
+          className="lab-port" isConnectable={false} aria-hidden="true" />
+      ))}
       {data.pulse && <i key={data.pulse} className="node-flash" aria-hidden="true" />}
       <span className="lab-node-icon"><Icon size={20} /></span>
       <span className="lab-node-title">{data.label}<small>{data.subtitle}</small></span>
@@ -72,13 +78,17 @@ function LabNode({ data }: NodeProps<DiagramNode>) {
 }
 
 function SignalEdge(props: EdgeProps<DiagramEdge>) {
-  const { active, seen, reverse, pulse, mcp, offset } = props.data!;
-  const [path] = getSmoothStepPath({ ...props, offset });
-  const tone = mcp ? " mcp-signal" : "";
+  const { active, seen, reverse, pulse, mcp, offset, label } = props.data!;
+  const [path, x, y] = getSmoothStepPath({ ...props, offset });
+  const tone = mcp ? " mcp-signal" : label ? " feedback-signal" : "";
   return (
     <>
       <BaseEdge id={props.id} path={path} markerEnd={props.markerEnd}
         className={`signal-edge ${seen ? "seen" : ""}${tone}`} />
+      {label && <EdgeLabelRenderer>
+        <span className="feedback-edge-label" data-seen={seen}
+          style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}>{label}</span>
+      </EdgeLabelRenderer>}
       {(active || pulse) && <path key={pulse ?? "active"} d={path} fill="none"
         className={`edge-packet ${reverse ? "reverse" : ""} ${active ? "continuous" : ""}${tone}`} />}
     </>
@@ -89,16 +99,7 @@ const nodeTypes = { lab: LabNode };
 const edgeTypes = { signal: SignalEdge };
 const width = 186;
 const height = 72;
-// Fixed-size read-only nodes provide stable geometry before DOM measurement.
-const ports = [
-  { position: Position.Top, x: width / 2, y: 0 },
-  { position: Position.Right, x: width, y: height / 2 },
-  { position: Position.Bottom, x: width / 2, y: height },
-  { position: Position.Left, x: 0, y: height / 2 },
-];
-const handles: NonNullable<DiagramNode["handles"]> = ports.flatMap((port) => (
-  (["source", "target"] as const).map((type) => ({ ...port, id: port.position, type, width: 0, height: 0 }))
-));
+const ports = [Position.Top, Position.Right, Position.Bottom, Position.Left];
 const mobileFit: FitViewOptions = { padding: "18px", maxZoom: 1 };
 const desktopFit: FitViewOptions = { padding: "34px", maxZoom: 1.13 };
 const mobileQuery = "(max-width: 680px)";
@@ -107,6 +108,7 @@ const mobileWorkflow: Record<string, [number, number]> = {
   lookup_shipment: [0, 103], lookup_payment: [0, 206], validate_policy: [230, 206],
   propose_action: [230, 309], await_approval: [230, 412], record_action: [0, 412],
   respond: [0, 515],
+  generate_specification: [0, 0], evaluate_specification: [250, 0], finish_review: [250, 170],
   validate_brief: [0, 104], market_analysis: [230, 0], financial_analysis: [230, 104],
   risk_analysis: [230, 208], aggregate_analysis: [0, 315], recommend_launch: [230, 315],
 };
@@ -124,35 +126,43 @@ function subscribeMobile(callback: () => void) {
 
 export function selectionDetails(selection: Selection, copy: Copy, workflowId: WorkflowId) {
   const launch = workflowId === launchId;
-  const launchFile = "backend/app/workflows/product_launch/graph.py";
+  const quality = workflowId === qualityId;
+  const workflowFile = launch ? "backend/app/workflows/product_launch/graph.py"
+    : quality ? "backend/app/workflows/quality_review/graph.py" : "backend/app/workflows/customer_support.py";
   if (selection.kind === "node" && Object.hasOwn(workflowNodes, selection.id)) {
     const id = selection.id as keyof typeof workflowNodes;
-    return { label: copy[id], detail: copy[workflowNodes[id].detail], url: `${source}/${launch ? launchFile : "backend/app/workflows/customer_support.py"}` };
+    return { label: copy[id], detail: copy[workflowNodes[id].detail], url: `${source}/${workflowFile}` };
   }
   if (selection.kind === "component" && Object.hasOwn(architectureNodes, selection.id)) {
     const entry = architectureNodes[selection.id as keyof typeof architectureNodes];
-    const label = entry.name in copy ? copy[entry.name as keyof Copy] : entry.name;
-    const file = launch && selection.id === "python_tools" ? "backend/app/workflows/product_launch/analytics.py" : entry.file;
-    const detail = launch && selection.id === "python_tools" ? copy.launchPythonHelp : copy[entry.detail];
+    const label = textLabel(copy, entry.name) ?? entry.name;
+    const file = selection.id === "python_tools"
+      ? launch ? "backend/app/workflows/product_launch/analytics.py"
+        : quality ? "backend/app/workflows/quality_review/simulation.py" : entry.file
+      : entry.file;
+    const detail = selection.id === "python_tools"
+      ? launch ? copy.launchPythonHelp : quality ? copy.qualityPythonHelp : copy[entry.detail]
+      : copy[entry.detail];
     return { label, detail, url: `${source}/${file}` };
   }
   return null;
 }
 
-function edge(id: string, from: string, to: string, handles: [Position, Position], recent?: ExecutionEvent, seen = false, active = false, offset = 14): DiagramEdge {
+function edge(id: string, from: string, to: string, handles: [Position, Position], recent?: ExecutionEvent, seen = false, active = false, offset = 14, label?: string): DiagramEdge {
   const mcp = from === "mcp_client" && to === "mcp_server";
   return {
     id, source: from, target: to, sourceHandle: handles[0], targetHandle: handles[1],
     type: "signal", selectable: false,
     markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: seen ? mcp ? "var(--mcp-ink)" : "var(--cyan)" : "var(--strong-line)" },
-    data: { seen, active, mcp, offset, pulse: recent?.sequence, reverse: to !== "browser" && !!recent && !recent.type.endsWith(".started") && recent.type !== "route.selected" },
+    data: { seen, active, mcp, offset, label, pulse: recent?.sequence, reverse: to !== "browser" && !!recent && !recent.type.endsWith(".started") && recent.type !== "route.selected" },
   };
 }
 
 function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs: Observations, events: ExecutionEvent[], copy: Copy, selection: Selection | null) {
   const launch = workflow.id === launchId;
+  const quality = workflow.id === qualityId;
   const components = Object.keys(architectureNodes).filter((id) =>
-    launch ? !id.startsWith("mcp_") : id !== "pandas" && id !== "numpy");
+    !((launch || quality) && id.startsWith("mcp_")) && (launch || (id !== "pandas" && id !== "numpy")));
   const nodes: DiagramNode[] = (architecture ? components : workflow.nodes).map((id, index) => {
     const spec = architecture ? architectureNodes[id as keyof typeof architectureNodes] : workflowNodes[id as keyof typeof workflowNodes];
     const kind = architecture ? "component" : "node";
@@ -169,16 +179,20 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
     const desktop = launch && architecture && id === "python_tools" ? [446, 118] : [spec?.x ?? index * 210, spec?.y ?? 0];
     const [x, y] = (mobile ? (architecture ? mobileArchitecture : mobileWorkflow)[id] : undefined)
       ?? desktop;
+    const visits = quality && !architecture
+      ? events.filter((event) => event.type === "node.started" && event.node_id === id).length : 0;
+    const subtitle = visits && id !== "finish_review" ? `${copy.qualityIteration} ${visits}`
+      : spec && "tech" in spec ? spec.tech : id;
     const retried = launch && events.some((event) => event.type === "retry.scheduled"
       && (architecture ? event.component === id : event.node_id === id));
     return {
       id, type: "lab", position: { x, y },
-      width, height, handles,
+      width, height,
       selected: selection?.kind === kind && selection.id === id,
       ariaRole: "button",
       domAttributes: { "aria-pressed": selection?.kind === kind && selection.id === id },
       ariaLabel: `${details?.label ?? id} · ${copy[status]}${retried ? ` · ${copy.retries}` : ""}`,
-      data: { label: details?.label ?? id, subtitle: spec && "tech" in spec ? spec.tech : id,
+      data: { label: details?.label ?? id, subtitle,
         icon: spec?.icon ?? WorkflowIcon, tone: spec?.tone ?? "violet", state: status, stateLabel: copy[status], pulse, retried },
     };
   });
@@ -198,7 +212,7 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
       ["langgraph", "postgresql", Position.Right, Position.Bottom],
     ];
     return { nodes, edges: connections.filter(([from, to]) => components.includes(from) && components.includes(to)
-      && !(launch && from === "python_tools" && to === "postgresql")).map(([from, to, start, end]) => {
+      && !((launch || quality) && from === "python_tools" && to === "postgresql")).map(([from, to, start, end]) => {
       const matches = (event: ExecutionEvent) => {
         if (to === "browser") return true; // Each received frame came from the actual SSE connection.
         const pair = componentLink(event, obs.starts);
@@ -226,6 +240,14 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
       handles = from.x < to.x ? [Position.Right, Position.Top] : [Position.Bottom, Position.Right];
     }
     let offset = 14;
+    if (quality) {
+      const feedback = source === "evaluate_specification" && target === "generate_specification";
+      if (feedback) handles = [Position.Bottom, Position.Bottom];
+      if (target === "finish_review") handles = [Position.Right, Position.Right];
+      return edge(`${source}-${target}`, source, target, handles,
+        obs.recent.findLast(chosen), events.some(chosen), false, feedback ? 42 : 14,
+        feedback ? copy.qualityFeedback : undefined);
+    }
     if (launch) {
       if (source === "validate_brief") handles = [Position.Right, Position.Left];
       else if (target === "aggregate_analysis") handles = mobile

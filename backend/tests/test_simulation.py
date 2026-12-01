@@ -395,3 +395,73 @@ def test_product_launch_parallel_and_partial(database: str) -> None:
             event["type"] == "node.failed" and event["node_id"] == "risk_analysis"
             for event in observed
         )
+
+
+def test_quality_review_feedback_and_iteration_limit(database: str) -> None:
+    with (
+        serve() as url,
+        httpx2.Client(base_url=url, headers={"Origin": ORIGIN}, timeout=15) as client,
+    ):
+        assert client.post("/session").status_code == 204
+        scenario = next(
+            workflow
+            for workflow in client.get("/workflows").json()
+            if workflow["id"] == "quality_review"
+        )
+        preset = scenario["presets"][0]["input"]
+
+        def review(**edits) -> tuple[dict, list[dict]]:
+            response = client.post(
+                "/runs",
+                json={"workflow_id": scenario["id"], "input": {**preset, **edits}},
+            )
+            assert response.status_code == 202, response.text
+            path = f"/runs/{response.json()['id']}"
+            with client.stream("GET", f"{path}/events") as response:
+                observed = list(events(response))
+            return client.get(path).json(), observed
+
+        accepted, observed = review()
+        assert accepted["status"] == "completed", accepted
+        assert accepted["result"]["stop_reason"] == "accepted"
+        first, second = accepted["result"]["versions"]
+        assert first["score"] == 70 and second["score"] == 90
+        assert first["specification"]["failure_cases"] == []
+        assert second["specification"]["failure_cases"][0]["id"] == "failure"
+        assert [issue["id"] for issue in second["evaluation"]["issues"]] == [
+            "criterion_secondary"
+        ]
+
+        drafts = [
+            event["data"]["input"]
+            for event in observed
+            if event["type"] == "model.started"
+            and event["node_id"] == "generate_specification"
+        ]
+        assert len(drafts) == 2
+        assert drafts[1]["previous"] == first["specification"]
+        assert drafts[1]["feedback"] == first["evaluation"]["issues"]
+        assert any(
+            event["type"] == "route.selected"
+            and event["node_id"] == "evaluate_specification"
+            and event["data"]["target"] == "generate_specification"
+            and event["data"]["iteration"] == 1
+            for event in observed
+        )
+
+        goal = "Recover access from a shared device."
+        limited, observed = review(
+            goal=goal, include_optional=True, threshold=100, max_iterations=2
+        )
+        assert limited["status"] == "limit_reached", limited
+        assert (
+            limited["reason"] == limited["result"]["stop_reason"] == "iteration_limit"
+        )
+        assert observed[-1]["type"] == "workflow.limit_reached"
+        assert sum(event["type"] == "model.started" for event in observed) == 4
+        assert limited["result"]["threshold"] == 100
+        assert limited["result"]["recommended_iteration"] == 2
+        version = limited["result"]["versions"][-1]
+        assert version["score"] == 87
+        assert version["specification"]["goal"] == goal
+        assert version["specification"]["requirements"][-1]["id"] == "optional"

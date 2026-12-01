@@ -70,6 +70,7 @@ class RunContext:
     max_tools: int
     mcp: ClientSession
     stop: asyncio.Event = field(default_factory=asyncio.Event)
+    partial_result: JsonObject | None = None
     _model_calls: int = 0
     _tool_calls: int = 0
     _events: int = 0
@@ -217,7 +218,9 @@ class RunContext:
             output=output,
         )
 
-    async def route(self, source: str, target: str) -> str:
+    async def route(
+        self, source: str, target: str, details: JsonObject | None = None
+    ) -> str:
         self.ensure_running()
         await self.emit(
             EventDetails(
@@ -226,7 +229,7 @@ class RunContext:
                 node_id=source,
                 status="completed",
                 operation_id=uuid4(),
-                data={"source": source, "target": target},
+                data={**(details or {}), "source": source, "target": target},
             )
         )
         return target

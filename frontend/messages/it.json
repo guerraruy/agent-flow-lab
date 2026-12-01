@@ -248,5 +248,76 @@
   "medianPrice": "Prezzo mediano delle offerte comparabili",
   "topSegment": "Quota del segmento più grande sulla domanda di base",
   "analysisAssumptions": "Ipotesi dell’analisi",
-  "variableCost": "Costo variabile per mese pagato"
+  "variableCost": "Costo variabile per mese pagato",
+  "qualityGoal": "Obiettivo della funzionalità",
+  "qualityGoalHelp": "La simulazione usa i requisiti dell’esempio e include nella bozza l’obiettivo modificato.",
+  "qualityThreshold": "Soglia di qualità",
+  "qualityMaxIterations": "Numero massimo di iterazioni",
+  "qualityIteration": "Iterazione",
+  "qualityLatestScore": "Ultimo punteggio",
+  "qualityStop": "Motivo dell’arresto",
+  "qualityCycles": "Cicli di revisione",
+  "qualityAccepted": "Accettata",
+  "qualityAcceptedHelp": "La bozza ha raggiunto il punteggio richiesto e superato i controlli obbligatori. Il punteggio esprime una valutazione.",
+  "qualityNotAccepted": "Non accettata",
+  "qualityIterationLimit": "Limite di iterazioni raggiunto prima di soddisfare i criteri di qualità.",
+  "qualityHistory": "Andamento dei punteggi",
+  "qualityVersion": "Versione",
+  "qualityAcceptedVersion": "Versione accettata",
+  "qualityBestVersion": "Migliore disponibile",
+  "qualityRubric": "Griglia di valutazione",
+  "qualityRubricHelp": "Il punteggio totale è la media arrotondata dei cinque criteri.",
+  "qualityIssues": "Problemi rilevati",
+  "qualityOutstanding": "Da risolvere",
+  "qualityResolved": "Risolto",
+  "qualityFeedback": "Feedback di revisione",
+  "qualityNoIssues": "Il valutatore non ha rilevato problemi in questa versione.",
+  "qualitySpecifications": "Specifiche generate",
+  "qualityCompare": "Confronta con",
+  "qualitySingleVersion": "Una sola versione",
+  "qualityRequirements": "Requisiti",
+  "qualityCriteria": "Criteri di accettazione",
+  "qualityGiven": "Dato",
+  "qualityWhen": "Quando",
+  "qualityThen": "Allora",
+  "qualityFailureCases": "Casi di errore",
+  "qualityNoFailureCase": "Questa versione non specifica casi di errore.",
+  "generate_specification": "Generatore",
+  "generate_specificationHelp": "Redige la specifica e applica il feedback del valutatore alla versione precedente.",
+  "evaluate_specification": "Valutatore",
+  "evaluate_specificationHelp": "Controlla la bozza con Python e la valuta secondo la griglia. Il feedback può rimandare la bozza al generatore.",
+  "finish_review": "Esito della revisione",
+  "finish_reviewHelp": "Registra la versione accettata o la migliore disponibile al limite di iterazioni.",
+  "qualityPythonHelp": "Python verifica gli ID di requisiti e criteri mancanti, i duplicati e le voci fuori ambito.",
+  "qualityPresets": {
+    "password_reset": {
+      "goal": "Aiutare gli utenti a recuperare l’accesso in sicurezza.",
+      "optional": "Revocare le sessioni attive dopo la reimpostazione."
+    },
+    "order_cancellation": {
+      "goal": "Consentire ai clienti di annullare un ordine prima della spedizione.",
+      "optional": "Inviare una ricevuta di annullamento via email."
+    },
+    "notification_preferences": {
+      "goal": "Dare agli utenti il controllo sulle notifiche facoltative.",
+      "optional": "Consentire di disattivare separatamente le notifiche push facoltative."
+    }
+  },
+  "qualityRubricLabels": {
+    "coverage": "Copertura dei requisiti",
+    "verifiability": "Verificabilità",
+    "consistency": "Coerenza",
+    "failure_cases": "Copertura dei casi di errore",
+    "scope": "Rispetto dell’ambito"
+  },
+  "qualityExecutionReasons": {
+    "execution_timeout": "Tempo di esecuzione scaduto.",
+    "graph_step_limit": "Limite di passaggi del grafo raggiunto.",
+    "model_call_limit": "Limite di chiamate al modello raggiunto.",
+    "tool_call_limit": "Limite di chiamate di validazione raggiunto.",
+    "event_limit": "Limite di eventi raggiunto.",
+    "visitor_cancelled": "Annullata dal visitatore.",
+    "backend_interrupted": "Esecuzione interrotta.",
+    "execution_failed": "Esecuzione non riuscita."
+  }
 }

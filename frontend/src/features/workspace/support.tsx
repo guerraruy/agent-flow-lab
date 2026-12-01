@@ -1,6 +1,6 @@
 import { CircleCheck, Hand, X } from "lucide-react";
 
-import type { Copy, Locale } from "../../lib/catalogue";
+import { textLabel, type Copy, type Locale } from "../../lib/catalogue";
 import type { JsonValue } from "../../lib/execution-event";
 import type { ApprovalDecision, JsonObject, PendingAction } from "./api";
 
@@ -40,7 +40,7 @@ function record(value: JsonValue | undefined): JsonObject | null {
 }
 
 function localLabel(value: JsonValue | undefined, copy: Copy) {
-  return typeof value === "string" && Object.hasOwn(copy, value) ? copy[value as keyof Copy] : null;
+  return typeof value === "string" ? textLabel(copy, value) ?? null : null;
 }
 
 export function SupportFacts({ result, locale, copy }: { result: JsonObject; locale: Locale; copy: Copy }) {

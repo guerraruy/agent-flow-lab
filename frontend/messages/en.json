@@ -248,5 +248,76 @@
   "medianPrice": "Median comparable price",
   "topSegment": "Largest segment’s share of baseline demand",
   "analysisAssumptions": "Run assumptions",
-  "variableCost": "Variable cost per paid month"
+  "variableCost": "Variable cost per paid month",
+  "qualityGoal": "Feature goal",
+  "qualityGoalHelp": "Simulation uses the preset’s requirements and includes your edited goal in the draft.",
+  "qualityThreshold": "Quality threshold",
+  "qualityMaxIterations": "Maximum iterations",
+  "qualityIteration": "Iteration",
+  "qualityLatestScore": "Latest score",
+  "qualityStop": "Stop reason",
+  "qualityCycles": "Review cycles",
+  "qualityAccepted": "Accepted",
+  "qualityAcceptedHelp": "The draft met the configured score and passed the required validation checks. A rubric score is an assessment.",
+  "qualityNotAccepted": "Not accepted",
+  "qualityIterationLimit": "Iteration limit reached before the quality criteria were met.",
+  "qualityHistory": "Score history",
+  "qualityVersion": "Version",
+  "qualityAcceptedVersion": "Accepted version",
+  "qualityBestVersion": "Best available",
+  "qualityRubric": "Evaluation rubric",
+  "qualityRubricHelp": "Overall score is the rounded average of the five rubric scores.",
+  "qualityIssues": "Identified issues",
+  "qualityOutstanding": "Outstanding",
+  "qualityResolved": "Resolved",
+  "qualityFeedback": "Revision feedback",
+  "qualityNoIssues": "The evaluator flagged no issues in this version.",
+  "qualitySpecifications": "Generated specifications",
+  "qualityCompare": "Compare with",
+  "qualitySingleVersion": "Single version",
+  "qualityRequirements": "Requirements",
+  "qualityCriteria": "Acceptance criteria",
+  "qualityGiven": "Given",
+  "qualityWhen": "When",
+  "qualityThen": "Then",
+  "qualityFailureCases": "Failure cases",
+  "qualityNoFailureCase": "This version specifies no failure cases.",
+  "generate_specification": "Generator",
+  "generate_specificationHelp": "Drafts a specification, then applies actionable evaluator feedback to the previous version.",
+  "evaluate_specification": "Evaluator",
+  "evaluate_specificationHelp": "Checks the draft with Python and scores it against the rubric. Its feedback can send the draft back to the generator.",
+  "finish_review": "Review result",
+  "finish_reviewHelp": "Records the accepted version or the best available version at the iteration limit.",
+  "qualityPythonHelp": "Python checks for missing requirement and criterion IDs, duplicates and out-of-scope entries.",
+  "qualityPresets": {
+    "password_reset": {
+      "goal": "Help users recover access to their account securely.",
+      "optional": "Revoke existing sessions after a reset."
+    },
+    "order_cancellation": {
+      "goal": "Let shoppers cancel an order before dispatch.",
+      "optional": "Send an email receipt for the cancellation."
+    },
+    "notification_preferences": {
+      "goal": "Give users control over optional notifications.",
+      "optional": "Let users opt out of optional push messages separately."
+    }
+  },
+  "qualityRubricLabels": {
+    "coverage": "Requirements coverage",
+    "verifiability": "Verifiability",
+    "consistency": "Consistency",
+    "failure_cases": "Failure-case coverage",
+    "scope": "Scope discipline"
+  },
+  "qualityExecutionReasons": {
+    "execution_timeout": "Execution timed out.",
+    "graph_step_limit": "Graph step limit reached.",
+    "model_call_limit": "Model call limit reached.",
+    "tool_call_limit": "Validation call limit reached.",
+    "event_limit": "Event limit reached.",
+    "visitor_cancelled": "Cancelled by the visitor.",
+    "backend_interrupted": "Execution was interrupted.",
+    "execution_failed": "Execution failed."
+  }
 }

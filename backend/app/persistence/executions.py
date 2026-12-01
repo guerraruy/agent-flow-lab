@@ -378,6 +378,7 @@ class ExecutionStore:
         *,
         reason: str | None = None,
         result: JsonObject | None = None,
+        cancel_result: JsonObject | None = None,
         duration_ms: float | None = None,
         pending: PendingAction | None = None,
     ) -> None:
@@ -392,7 +393,7 @@ class ExecutionStore:
             if row is None or row["status"] not in ACTIVE_STATUSES:
                 return
             if row["cancel_requested"]:
-                status, reason, result = "cancelled", "visitor_cancelled", None
+                status, reason, result = "cancelled", "visitor_cancelled", cancel_result
             paused = status == "awaiting_approval"
             duration = row["active_duration_ms"] + (duration_ms or 0)
             await conn.execute(

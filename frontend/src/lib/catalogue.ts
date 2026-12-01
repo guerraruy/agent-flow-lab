@@ -1,15 +1,25 @@
 import type english from "../../messages/en.json";
 
 export type Copy = typeof english;
+export function textLabel(copy: Copy, key: string) {
+  const value = copy[key as keyof Copy];
+  return typeof value === "string" ? value : undefined;
+}
+
 export type Locale = "en" | "it" | "pt-BR";
 
 export const workspacePath = "/workspace";
 export const supportId = "customer_support";
 export const launchId = "product_launch";
-export type WorkflowId = typeof supportId | typeof launchId;
+export const qualityId = "quality_review";
+export type WorkflowId = typeof supportId | typeof launchId | typeof qualityId;
+
+export function scenarioId(value?: string): WorkflowId {
+  return value === launchId || value === qualityId ? value : supportId;
+}
 
 export function scenarioPath(id: WorkflowId) {
-  return id === launchId ? `${workspacePath}?scenario=${launchId}` : workspacePath;
+  return id === supportId ? workspacePath : `${workspacePath}?scenario=${id}`;
 }
 export const repository = "https://github.com/guerraruy/agent-flow-lab";
 export const source = `${repository}/blob/main`;

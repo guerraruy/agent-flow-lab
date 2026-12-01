@@ -1,4 +1,4 @@
-import type { launchId, supportId, Locale } from "../../lib/catalogue";
+import type { launchId, qualityId, supportId, Locale } from "../../lib/catalogue";
 import type { JsonValue } from "../../lib/execution-event";
 
 export type RunStatus = "created" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled" | "limit_reached";
@@ -57,7 +57,16 @@ export interface LaunchWorkflow extends WorkflowMetadata {
   input_schema: { properties: Record<(typeof launchFields)[number], { minimum: number; maximum: number }> };
 }
 
-export type Workflow = SupportWorkflow | LaunchWorkflow;
+export interface QualityWorkflow extends WorkflowMetadata {
+  id: typeof qualityId;
+  input_schema: { properties: {
+    goal: { maxLength: number };
+    threshold: { minimum: number; maximum: number };
+    max_iterations: { minimum: number; maximum: number };
+  } };
+}
+
+export type Workflow = SupportWorkflow | LaunchWorkflow | QualityWorkflow;
 
 export function apiUrl(path: string) {
   const configured = process.env.NEXT_PUBLIC_API_URL;

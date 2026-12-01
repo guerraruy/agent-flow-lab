@@ -1,6 +1,6 @@
 # AgentFlow Lab
 
-AgentFlow Lab is a portfolio project for running and inspecting agentic AI workflows. The FastAPI service runs two LangGraph simulations. Customer Support uses real MCP tools and fictional PostgreSQL data. Product Launch Analyzer runs parallel specialists over bundled fictional market data and deterministic forecasts. Live Mode is disabled, and startup requires no OpenAI or Telegram credentials.
+AgentFlow Lab is a portfolio project for running and inspecting agentic AI workflows. The FastAPI service runs three LangGraph simulations. Customer Support uses real MCP tools and fictional PostgreSQL data. Product Launch Analyzer runs parallel specialists over bundled fictional market data and deterministic forecasts. Quality Review revises a feature specification using structured evaluator feedback. Live Mode is disabled, and startup requires no OpenAI or Telegram credentials.
 
 ## Start locally
 
@@ -17,6 +17,7 @@ cp .env.example .env
 | Home | http://localhost:3000 |
 | Customer Support workspace | http://localhost:3000/workspace |
 | Product Launch workspace | http://localhost:3000/workspace?scenario=product_launch |
+| Quality Review workspace | http://localhost:3000/workspace?scenario=quality_review |
 | FastAPI readiness | http://localhost:8000/health |
 | PostgreSQL | 127.0.0.1:5432 |
 
@@ -27,6 +28,8 @@ Try delivery tracking, a damaged item refund, a duplicate payment, an order canc
 One local MCP SDK subprocess exposes `get_order`, `get_shipment` and `get_payment_status` over stdio. It reads shared fictional fixtures from PostgreSQL; edits apply only to the current run. Python checks policy and calculates in integer euro cents. Only an approved proposal can create a fictional ledger entry, at most one per run.
 
 In Product Launch Analyzer, choose a language-learning platform, team productivity app or small-business SaaS. Edit the monthly price, demand, initial investment or recurring costs. Pandas aggregates the quarterly forecasts and NumPy varies demand by ±20% around the chosen case. Under **Demonstrate recovery**, choose **Both attempts fail** to see a missing risk report alongside the preserved market and financial findings. All projections are fictional.
+
+In Quality Review, choose password reset, order cancellation or notification preferences. Edit the feature goal, toggle an additional requirement or change the score threshold and iteration limit. The evaluator scores each draft against five rubric criteria and returns actionable issues to the generator. Inspect the scores and compare versions side by side. Set the threshold to 100 and the iteration limit to 1 to see a draft stop without acceptance.
 
 Switch between Workflow View, Live Architecture and Trace to follow the same persisted observations. Playback speed changes how the browser presents the events. Execution timestamps, measured durations and approval state come from the backend.
 

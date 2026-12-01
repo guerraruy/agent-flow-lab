@@ -150,7 +150,7 @@ class ExecutionManager:
 
     async def _invoke(
         self, run: Run, context: RunContext, approval: Approval | None
-    ) -> Contract | PendingAction:
+    ) -> tuple[Contract | PendingAction, str | None]:
         graph = self.graphs[run.workflow_id]
         config = {
             "configurable": {"thread_id": str(run.id)},
@@ -171,23 +171,36 @@ class ExecutionManager:
                 async for update in stream:
                     for node, change in update.items():
                         if node != "__interrupt__" and change:
+                            if "partial_result" in change:
+                                context.partial_result = (
+                                    self.scenarios[run.workflow_id]
+                                    .result_model.model_validate(
+                                        change["partial_result"]
+                                    )
+                                    .model_dump(mode="json")
+                                )
+                            changes = {
+                                key: value
+                                for key, value in change.items()
+                                if key != "partial_result"
+                            }
                             await context.emit(
                                 EventDetails(
                                     type="state.updated",
                                     component="langgraph",
                                     node_id=node,
                                     status="completed",
-                                    data={"changes": change},
+                                    data={"changes": changes},
                                 )
                             )
                     context.ensure_running()
             snapshot = await graph.aget_state(config)
         if snapshot.interrupts:
             (pause,) = snapshot.interrupts
-            return PendingAction.model_validate(pause.value)
+            return PendingAction.model_validate(pause.value), None
         return self.scenarios[run.workflow_id].result_model.model_validate(
             snapshot.values["result"]
-        )
+        ), snapshot.values.get("limit_reason")
 
     async def _execute(
         self, run: Run, context: RunContext, approval: Approval | None
@@ -203,14 +216,14 @@ class ExecutionManager:
                 if approval is None and not await self.store.start(run.id):
                     raise RunStopped
                 context.ensure_running()
-                output = await self._invoke(run, context, approval)
+                output, reason = await self._invoke(run, context, approval)
                 context.ensure_running()
                 if isinstance(output, PendingAction):
                     pending = output
                     status = "awaiting_approval"
                 else:
                     result = output.model_dump(mode="json")
-                    status = "completed"
+                    status = "limit_reached" if reason else "completed"
         except RunStopped:
             # A persisted visitor cancellation takes precedence in finish().
             reason = "backend_interrupted"
@@ -230,7 +243,10 @@ class ExecutionManager:
                     run.id,
                     status,
                     reason=reason,
-                    result=result,
+                    result=context.partial_result
+                    if result is None and status == "limit_reached"
+                    else result,
+                    cancel_result=context.partial_result,
                     duration_ms=elapsed_ms(started),
                     pending=pending,
                 )

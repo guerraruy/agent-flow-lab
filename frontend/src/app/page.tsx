@@ -4,13 +4,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-import { launchId, scenarioPath, supportId, workspacePath, type Copy } from "../lib/catalogue";
+import { launchId, qualityId, scenarioPath, supportId, workspacePath, type Copy } from "../lib/catalogue";
 import { getLocale, messages } from "./locale";
 
 const scenarios = [
   { title: "support", description: "supportText", pattern: "supportPattern", icon: Headphones, tone: "violet", id: supportId },
   { title: "launchTitle", description: "launchText", pattern: "launchPattern", icon: Boxes, tone: "cyan", id: launchId },
-  { title: "quality", description: "qualityText", pattern: "qualityPattern", icon: Repeat2, tone: "teal" },
+  { title: "quality", description: "qualityText", pattern: "qualityPattern", icon: Repeat2, tone: "teal", id: qualityId },
   { title: "planner", description: "plannerText", pattern: "plannerPattern", icon: Network, tone: "amber" },
 ] as const;
 
