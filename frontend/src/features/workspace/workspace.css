@@ -148,3 +148,41 @@
   .trace-row { grid-template-columns: 28px minmax(0, 1fr) auto; gap: .25rem; }
   .trace-row .trace-duration { grid-column: 3; }
 }
+
+.workspace { --approval-ink: light-dark(#87560b, #ffcb71); --mcp-ink: light-dark(#087b70, #61ead0); }
+.lab-node.amber { --ink: var(--approval-ink); }
+.lab-node.mcp { --ink: var(--mcp-ink); }
+.run-status[data-status="awaiting_approval"],
+.lab-node[data-state="awaiting_approval"] > .lab-node-state { color: var(--approval-ink); }
+.lab-node[data-state="awaiting_approval"] { border-color: var(--approval-ink); }
+.signal-edge.mcp-signal { stroke-dasharray: 4 3; }
+.signal-edge.mcp-signal.seen { stroke: var(--mcp-ink); stroke-width: 2; }
+.edge-packet.mcp-signal { stroke: var(--mcp-ink); stroke-width: 4; stroke-dasharray: 8 22; }
+.approval-panel {
+  margin: .55rem .7rem .75rem; padding: .8rem; border: 1px solid color-mix(in srgb, var(--approval-ink) 45%, var(--line));
+  border-radius: 9px; background: color-mix(in srgb, var(--approval-ink) 7%, var(--panel));
+}
+.approval-heading { display: flex; align-items: flex-start; gap: .55rem; }
+.approval-icon {
+  display: grid; place-items: center; flex: 0 0 32px; height: 32px; border-radius: 7px;
+  color: var(--approval-ink); background: color-mix(in srgb, var(--approval-ink) 14%, var(--panel));
+}
+.approval-heading h2 { font-size: .92rem; font-weight: 740; }
+.approval-heading p { color: var(--muted); font-size: .75rem; margin-top: .13rem; }
+.support-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: .55rem; margin-block: .65rem; }
+.support-facts dt { color: var(--muted); font-size: .71rem; }
+.support-facts dd { font-size: .81rem; font-weight: 650; overflow-wrap: anywhere; }
+.timeline-wait { display: flex; align-items: center; gap: .35rem; margin-top: .35rem; color: var(--approval-ink); font-size: .73rem; }
+.result-facts { border-top: 1px solid var(--line); padding-top: .65rem; }
+.approval-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.approval-actions .button { padding: .4rem .72rem; font-size: .77rem; }
+.fixture-controls { border-top: 1px solid var(--line); padding-top: .5rem; }
+.fixture-controls summary { font-size: .76rem; font-weight: 650; cursor: pointer; }
+.fixture-controls p, .fixture-controls label { margin-top: .5rem; }
+.metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 900px) { .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 680px) {
+  .flow-canvas[data-view="workflow"] { height: 445px; }
+  .flow-canvas[data-view="architecture"] { height: 345px; }
+}
+@media (max-width: 400px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

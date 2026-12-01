@@ -3,6 +3,7 @@ import json
 import os
 import socket
 from collections.abc import Iterator
+from contextlib import contextmanager
 from threading import Event, Thread
 from time import monotonic, sleep
 from uuid import uuid4
@@ -19,13 +20,18 @@ ORIGIN = "http://127.0.0.1:3000"
 
 
 @pytest.fixture
-def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, str]]:
+def database(monkeypatch: pytest.MonkeyPatch) -> str:
     database = os.getenv("AGENTFLOW_TEST_DATABASE_URL")
     if not database:
         pytest.skip("Set AGENTFLOW_TEST_DATABASE_URL to a migrated local test database")
     monkeypatch.setenv("DATABASE_URL", database)
     monkeypatch.setenv("FRONTEND_ORIGINS", ORIGIN)
     monkeypatch.setenv("COOKIE_SECURE", "false")
+    return database
+
+
+@pytest.fixture
+def api(database: str) -> Iterator[tuple[str, str]]:
     orphan, orphan_owner = uuid4(), uuid4()
     with psycopg.connect(database) as conn:
         conn.execute(
@@ -42,6 +48,18 @@ def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, str]]:
             """,
             (orphan, orphan_owner),
         )
+    with serve() as url:
+        with psycopg.connect(database) as conn:
+            status = conn.execute(
+                "SELECT status, reason FROM workflow_runs WHERE id = %s",
+                (orphan,),
+            ).fetchone()
+            assert status == ("failed", "backend_interrupted")
+        yield url, database
+
+
+@contextmanager
+def serve() -> Iterator[str]:
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{listener.getsockname()[1]}"
@@ -53,18 +71,12 @@ def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, str]]:
             await startup(sockets=sockets)
             ready.set()
 
-        monkeypatch.setattr(server, "startup", signal_startup)
+        server.startup = signal_startup
         worker = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         worker.start()
         try:
             assert ready.wait(8) and server.started
-            with psycopg.connect(database) as conn:
-                status = conn.execute(
-                    "SELECT status, reason FROM workflow_runs WHERE id = %s",
-                    (orphan,),
-                ).fetchone()
-                assert status == ("failed", "backend_interrupted")
-            yield url, database
+            yield url
         finally:
             server.should_exit = True
             worker.join(timeout=8)
@@ -172,7 +184,7 @@ def test_postgres_simulation(
         assert by_type["database.query.completed"]["duration_ms"] >= 0
         assert (
             by_type["database.query.completed"]["parent_operation_id"]
-            == by_type["tool.started"]["operation_id"]
+            == by_type["mcp.tool.started"]["operation_id"]
         )
         assert by_type["state.updated"]["data"]["changes"]["result"] == run["result"]
         with psycopg.connect(database) as conn:
@@ -192,7 +204,7 @@ def test_postgres_simulation(
             assert list(events(response))[-1]["type"] == "workflow.completed"
         assert owner.get(missing).json()["result"]["outcome"] == "order_not_found"
 
-        unsupported = start(owner, kind="refund")
+        unsupported = start(owner, kind="other")
         with owner.stream("GET", unsupported + "/events") as response:
             alternate = list(events(response))
         assert owner.get(unsupported).json()["result"]["outcome"] == "unsupported"
@@ -210,5 +222,102 @@ def test_postgres_simulation(
             tail = list(events(response))
         assert tail[-1]["type"] == "workflow.cancelled"
         assert not any(event["node_id"] == "respond" for event in tail)
-        assert not any(event["type"] == "database.query.started" for event in tail)
+        assert not any(event["type"] == "database.query.completed" for event in tail)
         assert owner.get(cancelled).json()["status"] == "cancelled"
+
+
+def settled(client: httpx2.Client, path: str) -> dict:
+    deadline = monotonic() + 6
+    while monotonic() < deadline:
+        run = client.get(path).json()
+        if run["status"] not in {"created", "running"}:
+            return run
+        sleep(0.02)
+    pytest.fail("The run did not reach a pause or terminal state")
+
+
+def test_support_approval_survives_restart(database: str) -> None:
+    with serve() as url, httpx2.Client(base_url=url, timeout=8) as owner:
+        assert owner.post("/session").status_code == 204
+        path = start(owner, "ORD-1003", "refund")
+        with owner.stream("GET", path + "/events") as response:
+            received = []
+            for event in events(response):
+                received.append(event)
+                if event["type"] == "workflow.interrupted":
+                    break
+        pause = settled(owner, path)
+        assert pause["status"] == "awaiting_approval"
+        action = pause["pending_action"]
+        assert (action["action"], action["amount_cents"]) == ("refund", 8990)
+        assert received[-1]["type"] == "workflow.interrupted"
+        assert {
+            e["data"]["operation"]
+            for e in received
+            if e["type"] == "mcp.tool.completed"
+        } == {"get_order", "get_shipment", "get_payment_status"}
+        assert any(e["type"] == "node.interrupted" for e in received)
+        cookies = owner.cookies
+
+    with (
+        serve() as url,
+        httpx2.Client(base_url=url, timeout=8, cookies=cookies) as owner,
+        httpx2.Client(base_url=url, timeout=8) as stranger,
+    ):
+        assert owner.get(path).json()["pending_action"] == action
+        assert owner.get("/runs").json()[0]["id"] == pause["id"]
+        assert stranger.post("/session").status_code == 204
+        command = {"action_id": action["id"], "decision": "approve"}
+        assert stranger.get(path).status_code == 404
+        assert stranger.post(path + "/resume", json=command).status_code == 404
+        assert (
+            owner.post(
+                path + "/resume", json={**command, "action_id": str(uuid4())}
+            ).status_code
+            == 409
+        )
+        assert (
+            owner.post(
+                path + "/resume", json={**command, "amount_cents": 1}
+            ).status_code
+            == 422
+        )
+        assert owner.post(path + "/resume", json=command).status_code == 202
+        assert owner.post(path + "/resume", json=command).status_code == 409
+        result = settled(owner, path)
+        assert result["status"] == "completed"
+        assert result["result"]["approval"] == "approve"
+        assert result["result"]["transaction"]["id"] == action["id"]
+        with owner.stream(
+            "GET", path + "/events", params={"after": pause["revision"]}
+        ) as response:
+            tail = list(events(response))
+        assert tail[0]["type"] == "workflow.resumed"
+        assert tail[-1]["type"] == "workflow.completed"
+        assert not any(e["type"].startswith("mcp.tool.") for e in tail)
+
+        cancellation = start(owner, "ORD-1002", "cancellation")
+        pending = settled(owner, cancellation)["pending_action"]
+        assert pending["action"] == "cancel_order"
+        rejection = {"action_id": pending["id"], "decision": "reject"}
+        assert owner.post(cancellation + "/resume", json=rejection).status_code == 202
+        rejected = settled(owner, cancellation)["result"]
+        assert rejected["outcome"] == "rejected" and rejected["transaction"] is None
+
+        expired = payload("ORD-1003", "refund")
+        expired["input"]["age_days"] = 31
+        run = owner.post("/runs", json=expired)
+        assert run.status_code == 202
+        ineligible = settled(owner, "/runs/" + run.json()["id"])
+        assert ineligible["pending_action"] is None
+        assert ineligible["result"]["policy"] == "return_window_expired"
+
+        with psycopg.connect(database) as conn:
+            rows = conn.execute(
+                "SELECT action_id FROM simulated_actions WHERE run_id IN (%s, %s, %s)",
+                (pause["id"], cancellation.rsplit("/", 1)[-1], ineligible["id"]),
+            ).fetchall()
+            assert [str(row[0]) for row in rows] == [action["id"]]
+            assert conn.execute(
+                "SELECT age_days FROM orders WHERE order_id = 'ORD-1003'"
+            ).fetchone() == (7,)

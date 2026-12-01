@@ -35,13 +35,7 @@ export function useExecution(runId: string | undefined, setRun: Dispatch<SetStat
 
     async function refresh() {
       const current = await api<Run>(`/runs/${runId}`, "en", { signal: controller.signal });
-      // A late snapshot must not replace a later cancellation or terminal status.
-      setRun((previous) => {
-        if (previous?.id !== current.id || previous.finished_at
-          || (previous.cancel_requested && !current.cancel_requested)
-          || (previous.status === "running" && current.status === "created")) return previous;
-        return current;
-      });
+      setRun((previous) => previous?.id === current.id && previous.revision <= current.revision ? current : previous);
     }
 
     function retry(action: () => void) {
@@ -85,6 +79,12 @@ export function useExecution(runId: string | undefined, setRun: Dispatch<SetStat
           cursor = event.sequence;
           failures = 0;
           dispatch({ type: "receive", event });
+          if (event.type === "workflow.interrupted" || event.type === "workflow.resumed") {
+            void refresh().catch((error) => {
+              connection.close();
+              handleRefreshError(error, reconnect);
+            });
+          }
           if (terminal(event)) {
             ended = true;
             connection.close();

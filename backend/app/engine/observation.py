@@ -1,17 +1,20 @@
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import wraps
 from time import perf_counter
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import ChannelVersions, Checkpoint, CheckpointMetadata
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from langgraph.checkpoint.serde.types import INTERRUPT
+from langgraph.errors import GraphInterrupt
 from langgraph.runtime import Runtime
+from mcp import ClientSession
 
 from app.engine.contracts import (
     Component,
@@ -42,12 +45,13 @@ current_invocation: ContextVar[Invocation | None] = ContextVar(
 )
 current_run: ContextVar[RunContext | None] = ContextVar("current_run", default=None)
 
-Family = Literal["node", "model", "tool", "database.query"]
+Family = Literal["node", "model", "tool", "mcp.tool", "database.query"]
 COMPONENTS: dict[Family, Component] = {
     "node": "langgraph",
     "model": "simulation_model",
     "tool": "python_tools",
     "database.query": "postgresql",
+    "mcp.tool": "mcp_server",
 }
 
 
@@ -64,6 +68,7 @@ class RunContext:
     allowed_tools: frozenset[str]
     max_models: int
     max_tools: int
+    mcp: ClientSession
     stop: asyncio.Event = field(default_factory=asyncio.Event)
     _model_calls: int = 0
     _tool_calls: int = 0
@@ -88,6 +93,7 @@ class RunContext:
         action: Callable[[], Awaitable[T]],
         *,
         data: JsonObject | None = None,
+        component: Component | None = None,
         output: Callable[[T], JsonObject] | None = None,
     ) -> T:
         self.ensure_running()
@@ -95,7 +101,7 @@ class RunContext:
         node_id = name if family == "node" else parent.node_id if parent else None
         operation_id = uuid4()
         fields = {
-            "component": COMPONENTS[family],
+            "component": component or COMPONENTS[family],
             "node_id": node_id,
             "operation_id": operation_id,
             "parent_operation_id": parent.operation_id if parent else None,
@@ -114,6 +120,17 @@ class RunContext:
         try:
             self.ensure_running()
             result = await action()
+        except GraphInterrupt:
+            await self.emit(
+                EventDetails(
+                    type="node.interrupted",
+                    status="awaiting_approval",
+                    duration_ms=elapsed_ms(started),
+                    data={"operation": name},
+                    **fields,
+                )
+            )
+            raise
         except RunStopped, asyncio.CancelledError:
             await self.emit(
                 EventDetails(
@@ -183,6 +200,7 @@ class RunContext:
         action: Callable[[], Awaitable[T]],
         *,
         output: Callable[[T], JsonObject],
+        component: Component = "python_tools",
     ) -> T:
         self.ensure_running()
         if name not in self.allowed_tools:
@@ -195,6 +213,7 @@ class RunContext:
             name,
             action,
             data={"arguments": arguments},
+            component=component,
             output=output,
         )
 
@@ -250,3 +269,29 @@ class ObservedPostgresSaver(AsyncPostgresSaver):
                 )
             )
         return saved
+
+    async def aput_writes(
+        self,
+        config: RunnableConfig,
+        writes: Sequence[tuple[str, Any]],
+        task_id: str,
+        task_path: str = "",
+    ) -> None:
+        started = perf_counter()
+        await super().aput_writes(config, writes, task_id, task_path)
+        if (context := current_run.get()) and any(
+            channel == INTERRUPT for channel, _ in writes
+        ):
+            await context.emit(
+                EventDetails(
+                    type="checkpoint.saved",
+                    component="postgresql",
+                    status="completed",
+                    operation_id=uuid4(),
+                    duration_ms=elapsed_ms(started),
+                    data={
+                        "checkpoint_id": config["configurable"]["checkpoint_id"],
+                        "kind": "interrupt",
+                    },
+                )
+            )

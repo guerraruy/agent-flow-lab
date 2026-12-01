@@ -4,17 +4,25 @@ from datetime import datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 Locale = Literal["en", "it", "pt-BR"]
 Mode = Literal["simulation", "live"]
 JsonObject = dict[str, JsonValue]
 RunStatus = Literal[
-    "created", "running", "completed", "failed", "cancelled", "limit_reached"
+    "created",
+    "running",
+    "awaiting_approval",
+    "completed",
+    "failed",
+    "cancelled",
+    "limit_reached",
 ]
 ACTIVE_STATUSES = {"created", "running"}
 EventType = Literal[
     "workflow.started",
+    "workflow.interrupted",
+    "workflow.resumed",
     "workflow.completed",
     "workflow.failed",
     "workflow.cancel_requested",
@@ -38,15 +46,47 @@ EventType = Literal[
     "database.query.completed",
     "database.query.failed",
     "database.query.cancelled",
+    "node.interrupted",
+    "mcp.tool.started",
+    "mcp.tool.completed",
+    "mcp.tool.failed",
+    "mcp.tool.cancelled",
     "checkpoint.saved",
 ]
 Component = Literal[
-    "fastapi", "langgraph", "simulation_model", "python_tools", "postgresql"
+    "fastapi",
+    "langgraph",
+    "simulation_model",
+    "python_tools",
+    "mcp_client",
+    "mcp_server",
+    "postgresql",
 ]
 
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+ApprovalDecision = Literal["approve", "reject"]
+
+
+class PendingAction(Contract):
+    model_config = ConfigDict(frozen=True)
+    id: UUID
+    action: Literal["refund", "cancel_order"]
+    order_id: str
+    amount_cents: int = Field(strict=True, ge=0)
+    currency: Literal["EUR"] = "EUR"
+
+
+class RecordedAction(PendingAction):
+    recorded_at: datetime
+
+
+class Approval(Contract):
+    action_id: UUID
+    decision: ApprovalDecision
 
 
 class Run(Contract):
@@ -62,13 +102,23 @@ class Run(Contract):
     started_at: datetime | None
     finished_at: datetime | None
     cancel_requested: bool
+    pending_action: PendingAction | None
+    revision: int
 
 
 class EventDetails(Contract):
     type: EventType
     component: Component
     status: (
-        Literal["running", "completed", "failed", "cancelled", "limit_reached"] | None
+        Literal[
+            "running",
+            "awaiting_approval",
+            "completed",
+            "failed",
+            "cancelled",
+            "limit_reached",
+        ]
+        | None
     ) = None
     node_id: str | None = None
     operation_id: UUID | None = None

@@ -4,11 +4,12 @@ import { Activity, ChevronDown, ChevronUp, GitBranch, ListTree, LockKeyhole, Pla
 import { useEffect, useState, type FormEvent } from "react";
 
 import type { Copy, Locale } from "../../lib/catalogue";
-import { api, ApiError, running, supportId, type JsonObject, type Run, type Workflow } from "./api";
+import { api, ApiError, running, supportId, type ApprovalDecision, type JsonObject, type Run, type Workflow } from "./api";
 import { speeds, type Speed } from "./events";
 import { Flow } from "./flow";
 import { Inspector, Overview, timeLabel, Trace } from "./inspection";
 import { observe, type Selection } from "./observations";
+import { ApprovalPanel } from "./support";
 import { useExecution } from "./use-execution";
 
 const views = [
@@ -16,12 +17,18 @@ const views = [
   { id: "liveArchitecture", icon: GitBranch },
   { id: "trace", icon: ListTree },
 ] as const;
-const requestTypes = ["order_status", "delivery_status", "refund"] as const;
+function optionLabel(value: string, copy: Copy) {
+  return Object.hasOwn(copy, value) ? copy[value as keyof Copy] : value;
+}
 
 function selectInput(input: JsonObject) {
   return {
     order_id: typeof input.order_id === "string" ? input.order_id : "",
     request_type: typeof input.request_type === "string" ? input.request_type : "",
+    age_days: typeof input.age_days === "number" ? input.age_days : null,
+    shipment_status: typeof input.shipment_status === "string" ? input.shipment_status : null,
+    payment_status: typeof input.payment_status === "string" ? input.payment_status : null,
+    damage_reason: typeof input.damage_reason === "string" ? input.damage_reason : "damaged",
   };
 }
 
@@ -34,7 +41,7 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
   const [run, setRun] = useState<Run | null>(null);
   const [input, setInput] = useState<ReturnType<typeof selectInput>>();
   const [presetId, setPresetId] = useState("");
-  const [command, setCommand] = useState<"starting" | "cancelling" | null>(null);
+  const [command, setCommand] = useState<"starting" | "cancelling" | "deciding" | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<(typeof views)[number]["id"]>("workflow");
   const [speed, setSpeed] = useState<Speed>("normal");
@@ -46,6 +53,7 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
   const currentEvents = events[0]?.run_id === run?.id ? events : [];
   const observations = observe(currentEvents);
   const active = running(run);
+  const approval = run?.pending_action;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,9 +66,14 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
       await api("/session", locale, { ...options, method: "POST" });
       const recent = await api<Run[]>("/runs", locale, options);
       setWorkflow(support);
-      setPresetId((id) => id || support.presets[0].id);
-      setInput((value) => value ?? selectInput(support.presets[0].input));
-      setRuns(recent.filter(({ workflow_id }) => workflow_id === support.id));
+      const ownSupport = recent.filter(({ workflow_id }) => workflow_id === support.id);
+      const pendingRun = ownSupport.find(({ status }) => status === "awaiting_approval");
+      const preset = support.presets.find(({ input }) => input.order_id === pendingRun?.input.order_id
+        && input.request_type === pendingRun?.input.request_type) ?? support.presets[0];
+      setPresetId((id) => id || preset.id);
+      setInput((value) => value ?? selectInput(pendingRun?.input ?? preset.input));
+      setRuns(ownSupport);
+      setRun((current) => current ?? pendingRun ?? null);
       setLoading("ready");
     }
     void load().catch(() => {
@@ -98,12 +111,29 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
   }
 
   async function cancel() {
-    if (!run || !active || command) return;
+    if (!run || (!active && !approval) || command) return;
     setError("");
     setCommand("cancelling");
     try {
       const updated = await api<Run>(`/runs/${run.id}/cancel`, locale, { method: "POST" });
-      setRun((previous) => previous?.id !== updated.id || previous.finished_at ? previous : updated);
+      setRun((previous) => previous?.id === updated.id && previous.revision <= updated.revision ? updated : previous);
+    } catch (error) {
+      setError(error instanceof ApiError && error.message ? error.message : copy.requestFailed);
+    } finally {
+      setCommand(null);
+    }
+  }
+
+  async function decide(decision: ApprovalDecision) {
+    if (!run || !approval || command) return;
+    setCommand("deciding");
+    setError("");
+    try {
+      const updated = await api<Run>(`/runs/${run.id}/resume`, locale, {
+        method: "POST",
+        body: JSON.stringify({ action_id: approval.id, decision }),
+      });
+      setRun((previous) => previous?.id === updated.id && previous.revision <= updated.revision ? updated : previous);
     } catch (error) {
       setError(error instanceof ApiError && error.message ? error.message : copy.requestFailed);
     } finally {
@@ -130,7 +160,8 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
 
   const status = run ? copy[run.status] : copy.waiting;
   const streamText = stream === "unavailable" ? copy.unavailable
-    : stream === "closed" ? behind ? copy.playing : null : copy[stream];
+    : stream === "closed" || (approval && stream === "receiving") ? behind ? copy.playing : null
+    : copy[stream];
   const retry = () => {
     setLoading("connecting");
     setReload((count) => count + 1);
@@ -182,9 +213,33 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
               <label>{copy.requestType}
                 <select value={input.request_type} onChange={(event) => setInput({ ...input, request_type: event.target.value })}>
                   {workflow.input_schema.properties.request_type.enum.map((type) =>
-                    <option key={type} value={type}>{requestTypes.includes(type as typeof requestTypes[number]) ? copy[type as typeof requestTypes[number]] : type}</option>)}
+                    <option key={type} value={type}>{optionLabel(type, copy)}</option>)}
                 </select>
               </label>
+              <details className="fixture-controls">
+                <summary>{copy.demoConditions}</summary>
+                <p className="muted">{copy.demoConditionsHelp}</p>
+                <label>{copy.ageDays}
+                  <input type="number" value={input.age_days ?? ""} placeholder={copy.fixtureDefault}
+                    min={workflow.input_schema.properties.age_days.anyOf[0].minimum}
+                    max={workflow.input_schema.properties.age_days.anyOf[0].maximum}
+                    onChange={(event) => setInput({ ...input, age_days: event.target.value === "" ? null : event.target.valueAsNumber })} />
+                </label>
+                {(["shipment_status", "payment_status"] as const).map((field) => <label key={field}>
+                  {field === "shipment_status" ? copy.shipmentStatus : copy.paymentStatus}
+                  <select value={input[field] ?? ""} onChange={(event) => setInput({ ...input, [field]: event.target.value || null })}>
+                    <option value="">{copy.fixtureDefault}</option>
+                    {workflow.input_schema.properties[field].anyOf[0].enum.map((value) =>
+                      <option key={value} value={value}>{optionLabel(value === "pending" ? "shipment_pending" : value, copy)}</option>)}
+                  </select>
+                </label>)}
+                {input.request_type === "refund" && <label>{copy.damageReason}
+                  <select value={input.damage_reason} onChange={(event) => setInput({ ...input, damage_reason: event.target.value })}>
+                    {workflow.input_schema.properties.damage_reason.enum.map((value) =>
+                      <option key={value} value={value}>{optionLabel(value, copy)}</option>)}
+                  </select>
+                </label>}
+              </details>
               <button className="button primary run-button" disabled={active || command !== null}>
                 <Play size={16} fill="currentColor" />{command === "starting" ? copy.starting : copy.run}
               </button>
@@ -220,11 +275,13 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
             <span className="run-status" data-status={run?.status ?? "waiting"} role="status"><i className="state-dot" />{status}</span>
             {run && <code title={run.id}>{run.id.slice(0, 8)}</code>}
             {run && streamText && <span role="status" className="muted stream-label"><Activity size={13} />{streamText}</span>}
-            {active && <button className="button cancel-button" onClick={cancel} disabled={run?.cancel_requested || command !== null}>
+            {(active || approval) && <button className="button cancel-button" onClick={cancel} disabled={run?.cancel_requested || command !== null}>
               <Square size={13} />{run?.cancel_requested || command === "cancelling" ? copy.cancelling : copy.cancel}
             </button>}
           </div>
           {error && <p role="alert" className="command-error">{error}</p>}
+          {approval && <ApprovalPanel action={approval} copy={copy} locale={locale}
+            busy={command !== null} decide={decide} />}
           {view === "trace" ? <Trace copy={copy} locale={locale} events={currentEvents} selection={selection} select={select} />
             : workflow ? <>
               <Flow key={view} workflow={workflow} architecture={view === "liveArchitecture"} copy={copy}

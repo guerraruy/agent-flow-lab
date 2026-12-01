@@ -4,7 +4,7 @@ import {
   BaseEdge, Controls, MarkerType, Position, ReactFlow, ReactFlowProvider,
   getSmoothStepPath, useReactFlow, type Edge, type EdgeProps, type FitViewOptions, type Node, type NodeProps,
 } from "@xyflow/react";
-import { Braces, CodeXml, Cpu, Database, GitBranch, Monitor, Route, Send, Server, Workflow as WorkflowIcon } from "lucide-react";
+import { Braces, Cable, Calculator, CodeXml, Cpu, Database, GitBranch, Hand, Monitor, Package, Plug, Receipt, Route, Send, Server, ShieldCheck, Truck, Workflow as WorkflowIcon } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { source, type Copy } from "../../lib/catalogue";
@@ -13,18 +13,27 @@ import type { Workflow } from "./api";
 import { componentLink, type Observations, type Selection } from "./observations";
 
 const workflowNodes = {
-  classify: { icon: Route, detail: "classifyHelp", x: 0, y: 120, tone: "violet" },
-  lookup_order: { icon: Database, detail: "lookup_orderHelp", x: 210, y: 0, tone: "teal" },
-  respond: { icon: Send, detail: "respondHelp", x: 420, y: 120, tone: "cyan" },
+  classify: { icon: Route, detail: "classifyHelp", x: 0, y: 0, tone: "violet" },
+  lookup_order: { icon: Package, detail: "lookup_orderHelp", x: 225, y: 0, tone: "teal" },
+  select_tools: { icon: GitBranch, detail: "select_toolsHelp", x: 450, y: 0, tone: "violet" },
+  lookup_shipment: { icon: Truck, detail: "lookup_shipmentHelp", x: 675, y: 0, tone: "teal" },
+  lookup_payment: { icon: Receipt, detail: "lookup_paymentHelp", x: 675, y: 112, tone: "teal" },
+  validate_policy: { icon: ShieldCheck, detail: "validate_policyHelp", x: 450, y: 112, tone: "teal" },
+  propose_action: { icon: Calculator, detail: "propose_actionHelp", x: 225, y: 112, tone: "teal" },
+  await_approval: { icon: Hand, detail: "await_approvalHelp", x: 225, y: 224, tone: "amber" },
+  record_action: { icon: Database, detail: "record_actionHelp", x: 450, y: 224, tone: "teal" },
+  respond: { icon: Send, detail: "respondHelp", x: 0, y: 224, tone: "cyan" },
 } as const;
 
 const architectureNodes = {
-  browser: { name: "browser", detail: "browserHelp", tech: "Next.js / SSE", icon: Monitor, x: 0, y: 0, tone: "cyan", file: "backend/app/api/runs.py" },
-  fastapi: { name: "FastAPI", detail: "fastapiHelp", tech: "REST / SSE", icon: Server, x: 210, y: 0, tone: "cyan", file: "backend/app/api/runs.py" },
-  langgraph: { name: "LangGraph", detail: "langgraphHelp", tech: "StateGraph", icon: GitBranch, x: 420, y: 0, tone: "violet", file: "backend/app/engine/manager.py" },
-  simulation_model: { name: "simulation_model", detail: "simulation_modelHelp", tech: "SimulationModel", icon: Cpu, x: 420, y: 115, tone: "violet", file: "backend/app/engine/contracts.py" },
-  python_tools: { name: "python_tools", detail: "python_toolsHelp", tech: "get_order", icon: CodeXml, x: 210, y: 115, tone: "teal", file: "backend/app/workflows/customer_support.py" },
-  postgresql: { name: "PostgreSQL", detail: "postgresqlHelp", tech: "Psycopg / checkpoints", icon: Database, x: 210, y: 230, tone: "teal", file: "backend/app/engine/observation.py" },
+  browser: { name: "browser", detail: "browserHelp", tech: "Next.js / SSE", icon: Monitor, x: 0, y: 0, tone: "cyan", file: "frontend/src/features/workspace/use-execution.ts" },
+  fastapi: { name: "FastAPI", detail: "fastapiHelp", tech: "REST / SSE", icon: Server, x: 223, y: 0, tone: "cyan", file: "backend/app/api/runs.py" },
+  langgraph: { name: "LangGraph", detail: "langgraphHelp", tech: "StateGraph", icon: GitBranch, x: 446, y: 0, tone: "violet", file: "backend/app/engine/manager.py" },
+  simulation_model: { name: "simulation_model", detail: "simulation_modelHelp", tech: "SimulationModel", icon: Cpu, x: 690, y: 0, tone: "violet", file: "backend/app/engine/contracts.py" },
+  python_tools: { name: "python_tools", detail: "python_toolsHelp", tech: "Python", icon: CodeXml, x: 223, y: 118, tone: "teal", file: "backend/app/workflows/support_policy.py" },
+  mcp_client: { name: "mcp_client", detail: "mcp_clientHelp", tech: "tools/call", icon: Plug, x: 446, y: 118, tone: "mcp", file: "backend/app/integrations/support_mcp.py" },
+  mcp_server: { name: "mcp_server", detail: "mcp_serverHelp", tech: "JSON-RPC · stdio", icon: Cable, x: 690, y: 118, tone: "mcp", file: "backend/app/integrations/support_mcp_server.py" },
+  postgresql: { name: "PostgreSQL", detail: "postgresqlHelp", tech: "Psycopg / checkpoints", icon: Database, x: 446, y: 236, tone: "teal", file: "backend/app/engine/observation.py" },
 } as const;
 
 type DiagramNode = Node<{
@@ -37,7 +46,7 @@ type DiagramNode = Node<{
   pulse: number | undefined;
 }, "lab">;
 
-type DiagramEdge = Edge<{ active: boolean; seen: boolean; reverse: boolean; pulse: number | undefined }, "signal">;
+type DiagramEdge = Edge<{ active: boolean; seen: boolean; reverse: boolean; pulse: number | undefined; mcp: boolean; offset: number }, "signal">;
 
 function LabNode({ data }: NodeProps<DiagramNode>) {
   const Icon = data.icon;
@@ -53,14 +62,15 @@ function LabNode({ data }: NodeProps<DiagramNode>) {
 }
 
 function SignalEdge(props: EdgeProps<DiagramEdge>) {
-  const [path] = getSmoothStepPath(props);
-  const { active, seen, reverse, pulse } = props.data!;
+  const { active, seen, reverse, pulse, mcp, offset } = props.data!;
+  const [path] = getSmoothStepPath({ ...props, offset });
+  const tone = mcp ? " mcp-signal" : "";
   return (
     <>
       <BaseEdge id={props.id} path={path} markerEnd={props.markerEnd}
-        className={seen ? "signal-edge seen" : "signal-edge"} />
+        className={`signal-edge ${seen ? "seen" : ""}${tone}`} />
       {(active || pulse) && <path key={pulse ?? "active"} d={path} fill="none"
-        className={`edge-packet ${reverse ? "reverse" : ""} ${active ? "continuous" : ""}`} />}
+        className={`edge-packet ${reverse ? "reverse" : ""} ${active ? "continuous" : ""}${tone}`} />}
     </>
   );
 }
@@ -82,10 +92,16 @@ const handles: NonNullable<DiagramNode["handles"]> = ports.flatMap((port) => (
 const mobileFit: FitViewOptions = { padding: "18px", maxZoom: 1 };
 const desktopFit: FitViewOptions = { padding: "34px", maxZoom: 1.13 };
 const mobileQuery = "(max-width: 680px)";
-const mobileWorkflow: Record<string, [number, number]> = { classify: [0, 0], lookup_order: [214, 100], respond: [0, 200] };
+const mobileWorkflow: Record<string, [number, number]> = {
+  classify: [0, 0], lookup_order: [230, 0], select_tools: [230, 103],
+  lookup_shipment: [0, 103], lookup_payment: [0, 206], validate_policy: [230, 206],
+  propose_action: [230, 309], await_approval: [230, 412], record_action: [0, 412],
+  respond: [0, 515],
+};
 const mobileArchitecture: Record<string, [number, number]> = {
-  browser: [0, 0], fastapi: [214, 0], langgraph: [214, 100],
-  simulation_model: [0, 100], python_tools: [214, 200], postgresql: [0, 200],
+  browser: [0, 0], fastapi: [230, 0], langgraph: [230, 115],
+  simulation_model: [0, 115], python_tools: [0, 230], postgresql: [0, 345],
+  mcp_client: [230, 230], mcp_server: [230, 345],
 };
 function subscribeMobile(callback: () => void) {
   const media = window.matchMedia(mobileQuery);
@@ -106,12 +122,13 @@ export function selectionDetails(selection: Selection, copy: Copy) {
   return null;
 }
 
-function edge(id: string, from: string, to: string, handles: [Position, Position], recent?: ExecutionEvent, seen = false, active = false): DiagramEdge {
+function edge(id: string, from: string, to: string, handles: [Position, Position], recent?: ExecutionEvent, seen = false, active = false, offset = 14): DiagramEdge {
+  const mcp = from === "mcp_client" && to === "mcp_server";
   return {
     id, source: from, target: to, sourceHandle: handles[0], targetHandle: handles[1],
     type: "signal", selectable: false,
-    markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: seen ? "var(--cyan)" : "var(--strong-line)" },
-    data: { seen, active, pulse: recent?.sequence, reverse: to !== "browser" && !!recent && !recent.type.endsWith(".started") && recent.type !== "route.selected" },
+    markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: seen ? mcp ? "var(--mcp-ink)" : "var(--cyan)" : "var(--strong-line)" },
+    data: { seen, active, mcp, offset, pulse: recent?.sequence, reverse: to !== "browser" && !!recent && !recent.type.endsWith(".started") && recent.type !== "route.selected" },
   };
 }
 
@@ -128,7 +145,7 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
     });
     const status = observed ? "running"
       : latest?.status === "running" ? obs.end?.status ?? "running"
-      : latest?.status ?? (!architecture && id === "lookup_order" && obs.route === "respond" ? "skipped" : "pending");
+      : latest?.status ?? (!architecture && obs.end?.status === "completed" ? "skipped" : "pending");
     const [x, y] = (mobile ? (architecture ? mobileArchitecture : mobileWorkflow)[id] : undefined)
       ?? [spec?.x ?? index * 210, spec?.y ?? 0];
     return {
@@ -147,10 +164,13 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
     const connections: [string, string, Position, Position][] = [
       ["fastapi", "browser", Position.Left, Position.Right],
       ["fastapi", "langgraph", mobile ? Position.Bottom : Position.Right, mobile ? Position.Top : Position.Left],
-      ["langgraph", "simulation_model", mobile ? Position.Left : Position.Bottom, mobile ? Position.Right : Position.Top],
-      ["langgraph", "python_tools", mobile ? Position.Bottom : Position.Left, mobile ? Position.Top : Position.Right],
-      ["python_tools", "postgresql", mobile ? Position.Left : Position.Bottom, mobile ? Position.Right : Position.Top],
-      ["langgraph", "postgresql", mobile ? Position.Bottom : Position.Right, mobile ? Position.Top : Position.Right],
+      ["langgraph", "simulation_model", mobile ? Position.Left : Position.Right, mobile ? Position.Right : Position.Left],
+      ["langgraph", "python_tools", Position.Bottom, Position.Top],
+      ["langgraph", "mcp_client", Position.Bottom, Position.Top],
+      ["mcp_client", "mcp_server", mobile ? Position.Bottom : Position.Right, mobile ? Position.Top : Position.Left],
+      ["mcp_server", "postgresql", mobile ? Position.Left : Position.Bottom, Position.Right],
+      ["python_tools", "postgresql", Position.Bottom, mobile ? Position.Top : Position.Left],
+      ["langgraph", "postgresql", Position.Right, Position.Bottom],
     ];
     return { nodes, edges: connections.map(([from, to, start, end]) => {
       const matches = (event: ExecutionEvent) => {
@@ -166,22 +186,36 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
     }) };
   }
 
+  const byId = new Map(nodes.map((node) => [node.id, node.position]));
   return { nodes, edges: workflow.edges.map(({ source, target }) => {
     const chosen = (event: ExecutionEvent) => event.type === "route.selected" && event.data.source === source && event.data.target === target;
-    // The only non-conditional connection in the current Support graph is
-    // observed when lookup completes and the response node actually starts.
-    const followsLookup = source === "lookup_order" && target === "respond" && obs.route === "lookup_order"
-      && obs.latest.get("lookup_order")?.type === "node.completed";
-    const arrived = (event: ExecutionEvent) => event.type === "node.started" && event.node_id === target;
-    const used = events.some(chosen) || (followsLookup && events.some(arrived));
-    const handles: [Position, Position] = target === "lookup_order"
-      ? mobile ? [Position.Right, Position.Top] : [Position.Top, Position.Left]
-      : source === "lookup_order"
-        ? mobile ? [Position.Left, Position.Right] : [Position.Right, Position.Top]
-        : mobile ? [Position.Bottom, Position.Top] : [Position.Right, Position.Left];
-    const pulse = obs.recent.findLast((event) => chosen(event) || (!!used && arrived(event)));
-    return edge(`${source}-${target}`, source, target, handles, pulse, used);
+    const from = byId.get(source)!;
+    const to = byId.get(target)!;
+    let handles: [Position, Position];
+    if (from.y === to.y) {
+      handles = from.x < to.x ? [Position.Right, Position.Left] : [Position.Left, Position.Right];
+    } else if (from.x === to.x) {
+      handles = from.y < to.y ? [Position.Bottom, Position.Top] : [Position.Top, Position.Bottom];
+    } else {
+      handles = from.x < to.x ? [Position.Right, Position.Top] : [Position.Bottom, Position.Right];
+    }
+    let offset = 14;
+    if (target === "respond") {
+      if (source === "classify") {
+        handles = [Position.Left, Position.Left];
+        offset = 22;
+      } else if (source === "record_action" && !mobile) {
+        handles = [Position.Bottom, Position.Bottom];
+        offset = 23;
+      } else if (source === "select_tools" && !mobile) {
+        handles = [Position.Top, Position.Left];
+      } else if (source === "validate_policy") {
+        handles = [Position.Bottom, Position.Top];
+      }
+    }
+    return edge(`${source}-${target}`, source, target, handles, obs.recent.findLast(chosen), events.some(chosen), false, offset);
   }) };
+
 }
 
 type FlowProps = {
@@ -208,7 +242,7 @@ function Canvas({ copy, workflow, architecture, observations, events, selection,
   }, [fitView, fitOptions]);
 
   return (
-    <div className="flow-canvas" ref={canvas}>
+    <div className="flow-canvas" data-view={architecture ? "architecture" : "workflow"} ref={canvas}>
       <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
         fitView fitViewOptions={fitOptions} minZoom={0.28} maxZoom={1.6} nodesDraggable={false}
         nodesConnectable={false} edgesFocusable={false} deleteKeyCode={null} zoomOnScroll={false}

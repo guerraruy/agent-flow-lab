@@ -8,23 +8,32 @@ from psycopg_pool import AsyncConnectionPool
 
 from app.engine.contracts import (
     ACTIVE_STATUSES,
+    Approval,
     EventDetails,
     ExecutionEvent,
     JsonObject,
     Locale,
+    PendingAction,
+    RecordedAction,
     Run,
     RunStatus,
 )
 
 RUN_COLUMNS = """
     r.id, r.workflow_id, r.mode, r.locale, r.status, r.input, r.result, r.reason,
-    r.created_at, r.started_at, r.finished_at, r.cancel_requested
+    r.created_at, r.started_at, r.finished_at, r.cancel_requested,
+    r.event_sequence AS revision,
+    CASE WHEN r.status = 'awaiting_approval' THEN r.pending_action END AS pending_action
 """
 ACTIVE = tuple(sorted(ACTIVE_STATUSES))
 
 
 class RunLimit(Exception):
     """Contains a stable, public limit reason."""
+
+
+class ApprovalConflict(Exception):
+    pass
 
 
 class ExecutionStore:
@@ -52,6 +61,28 @@ class ExecutionStore:
             )
         return session_id
 
+    @staticmethod
+    async def _check_capacity(
+        conn: AsyncConnection[DictRow],
+        owner: UUID,
+        global_active: int,
+        session_active: int,
+    ) -> None:
+        active = await (
+            await conn.execute(
+                """
+            SELECT count(*) AS total, count(*) FILTER (WHERE session_id = %s) AS own
+            FROM workflow_runs WHERE status = ANY(%s)
+            """,
+                (owner, list(ACTIVE)),
+            )
+        ).fetchone()
+        assert active is not None
+        if active["own"] >= session_active:
+            raise RunLimit("session_concurrency")
+        if active["total"] >= global_active:
+            raise RunLimit("global_concurrency")
+
     async def create_run(
         self,
         owner: UUID,
@@ -67,20 +98,7 @@ class ExecutionStore:
     ) -> Run:
         # The single execution manager serializes admissions through this transaction.
         async with self.pool.connection() as conn, conn.transaction():
-            active = await (
-                await conn.execute(
-                    """
-                SELECT count(*) AS total, count(*) FILTER (WHERE session_id = %s) AS own
-                FROM workflow_runs WHERE status = ANY(%s)
-                """,
-                    (owner, list(ACTIVE)),
-                )
-            ).fetchone()
-            assert active is not None
-            if active["own"] >= session_active:
-                raise RunLimit("session_concurrency")
-            if active["total"] >= global_active:
-                raise RunLimit("global_concurrency")
+            await self._check_capacity(conn, owner, global_active, session_active)
             recent = await (
                 await conn.execute(
                     """
@@ -216,27 +234,139 @@ class ExecutionStore:
             )
             return True
 
-    async def request_cancel(self, owner: UUID, run_id: UUID) -> Run | None:
+    async def resume(
+        self,
+        owner: UUID,
+        run_id: UUID,
+        approval: Approval,
+        *,
+        global_active: int,
+        session_active: int,
+    ) -> Run | None:
         async with self.pool.connection() as conn, conn.transaction():
+            # Serialize claim/cancel for this run, even on repeated submissions.
             row = await (
                 await conn.execute(
                     """
-                UPDATE workflow_runs r SET cancel_requested = true
+                    SELECT r.status, r.pending_action FROM workflow_runs r
+                    JOIN visitor_sessions s ON s.id = r.session_id
+                    WHERE r.id = %s AND s.id = %s AND s.expires_at > now()
+                    FOR UPDATE OF r
+                    """,
+                    (run_id, owner),
+                )
+            ).fetchone()
+            if row is None:
+                return None
+            if row["status"] != "awaiting_approval" or (
+                PendingAction.model_validate(row["pending_action"]).id
+                != approval.action_id
+            ):
+                raise ApprovalConflict
+            await self._check_capacity(conn, owner, global_active, session_active)
+            await conn.execute(
+                "UPDATE workflow_runs SET status = 'running', approval_decision = %s "
+                "WHERE id = %s",
+                (approval.decision, run_id),
+            )
+            await self._append(
+                conn,
+                run_id,
+                EventDetails(
+                    type="workflow.resumed",
+                    component="fastapi",
+                    status="running",
+                    data=approval.model_dump(mode="json"),
+                ),
+            )
+            return await self._owned(conn, owner, run_id)
+
+    async def record_action(
+        self, run_id: UUID, action: PendingAction
+    ) -> RecordedAction:
+        value = action.model_dump(mode="json")
+        async with self.pool.connection() as conn, conn.transaction():
+            run = await (
+                await conn.execute(
+                    """
+                    SELECT status, pending_action, approval_decision, cancel_requested
+                    FROM workflow_runs WHERE id = %s FOR UPDATE
+                    """,
+                    (run_id,),
+                )
+            ).fetchone()
+            if (
+                run is None
+                or run["status"] != "running"
+                or run["cancel_requested"]
+                or run["approval_decision"] != "approve"
+                or run["pending_action"] != value
+            ):
+                raise ApprovalConflict
+            await conn.execute(
+                """
+                INSERT INTO simulated_actions (run_id, action_id, action)
+                VALUES (%s, %s, %s) ON CONFLICT (run_id) DO NOTHING
+                """,
+                (run_id, action.id, Jsonb(value)),
+            )
+            record = await (
+                await conn.execute(
+                    "SELECT action, recorded_at FROM simulated_actions "
+                    "WHERE run_id = %s",
+                    (run_id,),
+                )
+            ).fetchone()
+            if record is None or record["action"] != value:
+                raise ApprovalConflict
+            return RecordedAction.model_validate(
+                {**value, "recorded_at": record["recorded_at"]}
+            )
+
+    async def request_cancel(self, owner: UUID, run_id: UUID) -> Run | None:
+        async with self.pool.connection() as conn, conn.transaction():
+            run = await self._owned(conn, owner, run_id)
+            if run is None:
+                return None
+            await conn.execute(
+                "SELECT id FROM workflow_runs WHERE id = %s FOR UPDATE", (run_id,)
+            )
+            row = await (
+                await conn.execute(
+                    """
+                UPDATE workflow_runs r SET cancel_requested = true,
+                    status = CASE WHEN r.status = 'awaiting_approval'
+                                  THEN 'cancelled' ELSE r.status END,
+                    reason = CASE WHEN r.status = 'awaiting_approval'
+                                  THEN 'visitor_cancelled' ELSE r.reason END,
+                    finished_at = CASE WHEN r.status = 'awaiting_approval'
+                                       THEN now() ELSE r.finished_at END
                 FROM visitor_sessions s
                 WHERE r.id = %s AND r.session_id = s.id AND s.id = %s
                   AND s.expires_at > now() AND status = ANY(%s) AND NOT cancel_requested
-                RETURNING r.id
+                  AND NOT EXISTS (
+                      SELECT 1 FROM simulated_actions a WHERE a.run_id = r.id
+                  )
+                RETURNING r.status, r.active_duration_ms
                 """,
-                    (run_id, owner, list(ACTIVE)),
+                    (run_id, owner, [*ACTIVE, "awaiting_approval"]),
                 )
             ).fetchone()
             if row:
+                cancelled = row["status"] == "cancelled"
                 await self._append(
                     conn,
                     run_id,
                     EventDetails(
-                        type="workflow.cancel_requested",
+                        type="workflow.cancelled"
+                        if cancelled
+                        else "workflow.cancel_requested",
                         component="fastapi",
+                        status="cancelled" if cancelled else None,
+                        duration_ms=row["active_duration_ms"] if cancelled else None,
+                        data={"api_cost_usd": "0", "reason": "visitor_cancelled"}
+                        if cancelled
+                        else {},
                     ),
                 )
             return await self._owned(conn, owner, run_id)
@@ -249,12 +379,13 @@ class ExecutionStore:
         reason: str | None = None,
         result: JsonObject | None = None,
         duration_ms: float | None = None,
+        pending: PendingAction | None = None,
     ) -> None:
         async with self.pool.connection() as conn, conn.transaction():
             row = await (
                 await conn.execute(
-                    "SELECT status, cancel_requested FROM workflow_runs "
-                    "WHERE id = %s FOR UPDATE",
+                    "SELECT status, cancel_requested, active_duration_ms "
+                    "FROM workflow_runs WHERE id = %s FOR UPDATE",
                     (run_id,),
                 )
             ).fetchone()
@@ -262,14 +393,29 @@ class ExecutionStore:
                 return
             if row["cancel_requested"]:
                 status, reason, result = "cancelled", "visitor_cancelled", None
+            paused = status == "awaiting_approval"
+            duration = row["active_duration_ms"] + (duration_ms or 0)
             await conn.execute(
                 """
                 UPDATE workflow_runs SET status = %s, reason = %s, result = %s,
-                    finished_at = now() WHERE id = %s
+                    finished_at = CASE WHEN %s THEN NULL ELSE now() END,
+                    pending_action = COALESCE(%s, pending_action),
+                    active_duration_ms = %s WHERE id = %s
                 """,
-                (status, reason, Jsonb(result) if result is not None else None, run_id),
+                (
+                    status,
+                    reason,
+                    Jsonb(result) if result is not None else None,
+                    paused,
+                    Jsonb(pending.model_dump(mode="json"))
+                    if paused and pending
+                    else None,
+                    duration,
+                    run_id,
+                ),
             )
             event_types = {
+                "awaiting_approval": "workflow.interrupted",
                 "completed": "workflow.completed",
                 "failed": "workflow.failed",
                 "cancelled": "workflow.cancelled",
@@ -282,7 +428,7 @@ class ExecutionStore:
                     type=event_types[status],
                     component="fastapi",
                     status=status,
-                    duration_ms=duration_ms,
+                    duration_ms=duration if duration_ms is not None else None,
                     data={"api_cost_usd": "0", "reason": reason},
                 ),
             )

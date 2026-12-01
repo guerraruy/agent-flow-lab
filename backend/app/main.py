@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from app.api.runs import APIError, error_response, router
 from app.engine.manager import ExecutionManager
 from app.engine.observation import ObservedPostgresSaver
+from app.integrations.support_mcp import support_mcp
 from app.persistence.executions import ExecutionStore
 from app.workflows.customer_support import SUPPORT
 
@@ -48,12 +49,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await saver.setup()
         store = ExecutionStore(pool)
         await store.recover_orphans()
-        app.state.engine = ExecutionManager(store, saver, (SUPPORT,))
-        try:
-            yield
-        finally:
-            await app.state.engine.close()
-            app.state.engine = None
+        async with support_mcp(url) as mcp:
+            app.state.engine = ExecutionManager(store, saver, (SUPPORT,), mcp)
+            try:
+                yield
+            finally:
+                await app.state.engine.close()
+                app.state.engine = None
 
 
 def create_app() -> FastAPI:

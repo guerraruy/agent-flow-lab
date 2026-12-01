@@ -1,8 +1,18 @@
 import type { Locale } from "../../lib/catalogue";
 import type { JsonValue } from "../../lib/execution-event";
 
-export type RunStatus = "created" | "running" | "completed" | "failed" | "cancelled" | "limit_reached";
+export type RunStatus = "created" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled" | "limit_reached";
 export type JsonObject = Record<string, JsonValue>;
+
+export type ApprovalDecision = "approve" | "reject";
+
+export interface PendingAction {
+  id: string;
+  action: "refund" | "cancel_order";
+  order_id: string;
+  amount_cents: number;
+  currency: "EUR";
+}
 
 export interface Run {
   id: string;
@@ -17,6 +27,8 @@ export interface Run {
   started_at: string | null;
   finished_at: string | null;
   cancel_requested: boolean;
+  pending_action: PendingAction | null;
+  revision: number;
 }
 
 export interface Workflow {
@@ -28,6 +40,10 @@ export interface Workflow {
   input_schema: { properties: {
     order_id: { pattern: string; maxLength: number };
     request_type: { enum: string[] };
+    age_days: { anyOf: [{ minimum: number; maximum: number }, { type: "null" }] };
+    shipment_status: { anyOf: [{ enum: string[] }, { type: "null" }] };
+    payment_status: { anyOf: [{ enum: string[] }, { type: "null" }] };
+    damage_reason: { enum: string[] };
   } };
 }
 

@@ -16,6 +16,7 @@ from pydantic import Field, ValidationError, WithJsonSchema
 
 from app.engine.contracts import (
     ACTIVE_STATUSES,
+    Approval,
     Contract,
     JsonObject,
     Locale,
@@ -24,7 +25,7 @@ from app.engine.contracts import (
 )
 from app.engine.manager import ExecutionManager, LiveUnavailable, UnknownWorkflow
 from app.engine.registry import WorkflowMetadata
-from app.persistence.executions import RunLimit
+from app.persistence.executions import ApprovalConflict, RunLimit
 
 router = APIRouter()
 COOKIE = "agentflow_session"
@@ -96,6 +97,11 @@ ERRORS: dict[str, tuple[str, str, str]] = {
         "Send a JSON request.",
         "Invia una richiesta JSON.",
         "Envie uma solicitação JSON.",
+    ),
+    "approval_conflict": (
+        "This action is no longer awaiting a decision.",
+        "Questa operazione non è più in attesa di una decisione.",
+        "Esta operação não está mais aguardando uma decisão.",
     ),
     "run_limit": (
         "Execution limit reached.",
@@ -214,18 +220,8 @@ async def workflows(manager: Engine) -> list[WorkflowMetadata]:
     },
 )
 async def create_run(request: Request, manager: Engine, owner: Owner) -> Run:
-    if (
-        request.headers.get("content-type", "").split(";")[0].strip().lower()
-        != "application/json"
-    ):
-        raise APIError(415, "json_required")
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > INPUT_BYTES:
-            raise APIError(413, "body_too_large")
-        body.extend(chunk)
     try:
-        command = CreateRun.model_validate_json(body)
+        command = CreateRun.model_validate_json(await read_json(request))
         return await manager.start(
             owner,
             network_key(request),
@@ -244,6 +240,20 @@ async def create_run(request: Request, manager: Engine, owner: Owner) -> Run:
         raise APIError(429, "run_limit", str(error)) from None
 
 
+async def read_json(request: Request) -> bytearray:
+    if (
+        request.headers.get("content-type", "").split(";")[0].strip().lower()
+        != "application/json"
+    ):
+        raise APIError(415, "json_required")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > INPUT_BYTES:
+            raise APIError(413, "body_too_large")
+        body.extend(chunk)
+    return body
+
+
 @router.get("/runs")
 async def recent_runs(manager: Engine, owner: Owner) -> list[Run]:
     return await manager.store.recent_runs(owner)
@@ -252,6 +262,34 @@ async def recent_runs(manager: Engine, owner: Owner) -> list[Run]:
 @router.get("/runs/{run_id}")
 async def get_run(run_id: UUID, manager: Engine, owner: Owner) -> Run:
     run = await manager.store.owned_run(owner, run_id)
+    if run is None:
+        raise APIError(404, "run_not_found")
+    return run
+
+
+@router.post(
+    "/runs/{run_id}/resume",
+    status_code=202,
+    dependencies=[Depends(check_origin)],
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": Approval.model_json_schema()}},
+        }
+    },
+)
+async def resume_run(
+    run_id: UUID, request: Request, manager: Engine, owner: Owner
+) -> Run:
+    try:
+        approval = Approval.model_validate_json(await read_json(request))
+        run = await manager.resume(owner, run_id, approval)
+    except ValidationError:
+        raise APIError(422, "invalid_input") from None
+    except ApprovalConflict:
+        raise APIError(409, "approval_conflict") from None
+    except RunLimit as error:
+        raise APIError(429, "run_limit", str(error)) from None
     if run is None:
         raise APIError(404, "run_not_found")
     return run
@@ -303,7 +341,7 @@ async def run_events(
                     yield f"id: {cursor}\ndata: {event.model_dump_json()}\n\n"
                 heartbeat_at = monotonic() + 10
                 continue
-            if run.status not in ACTIVE_STATUSES:
+            if run.status not in ACTIVE_STATUSES and run.status != "awaiting_approval":
                 return
             if monotonic() >= heartbeat_at:
                 yield ": heartbeat\n\n"

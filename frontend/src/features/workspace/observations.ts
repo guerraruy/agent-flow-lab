@@ -1,3 +1,4 @@
+import { terminal } from "./events";
 import type { ExecutionEvent } from "../../lib/execution-event";
 
 export type Component = ExecutionEvent["component"];
@@ -7,12 +8,13 @@ export function observe(events: ExecutionEvent[]) {
   const starts = new Map<string, ExecutionEvent>();
   const open = new Set<string>();
   const latest = new Map<string, ExecutionEvent>();
-  let route: string | null = null;
+  let pause: ExecutionEvent | undefined;
   let end: ExecutionEvent | undefined;
   for (const event of events) {
     latest.set(event.component, event);
     if (event.node_id && event.type.startsWith("node.")) latest.set(event.node_id, event);
-    if (event.type === "route.selected" && typeof event.data.target === "string") route = event.data.target;
+    if (event.type === "workflow.interrupted") pause = event;
+    if (event.type === "workflow.resumed") pause = undefined;
     if (event.operation_id) {
       if (event.type.endsWith(".started")) {
         starts.set(event.operation_id, event);
@@ -21,11 +23,11 @@ export function observe(events: ExecutionEvent[]) {
         open.delete(event.operation_id);
       }
     }
-    if (event.type.startsWith("workflow.") && event.status && event.status !== "running") end = event;
+    if (terminal(event)) end = event;
   }
   const last = events.at(-1);
   const recent = last ? events.filter((event) => Date.parse(last.timestamp) - Date.parse(event.timestamp) <= 12) : [];
-  return { starts, open: end ? new Set<string>() : open, latest, route, end, recent };
+  return { starts, open: end ? new Set<string>() : open, latest, pause, end, recent };
 }
 
 export type Observations = ReturnType<typeof observe>;

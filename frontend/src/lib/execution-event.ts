@@ -7,8 +7,9 @@ export type JsonValue =
   | { [key: string]: JsonValue };
 
 export type ExecutionEventType =
-  | `workflow.${"started" | "completed" | "failed" | "cancel_requested" | "cancelled" | "limit_reached"}`
-  | `${"node" | "model" | "tool" | "database.query"}.${"started" | "completed" | "failed" | "cancelled"}`
+  | `workflow.${"started" | "interrupted" | "resumed" | "completed" | "failed" | "cancel_requested" | "cancelled" | "limit_reached"}`
+  | `${"node" | "model" | "tool" | "mcp.tool" | "database.query"}.${"started" | "completed" | "failed" | "cancelled"}`
+  | "node.interrupted"
   | "state.updated"
   | "route.selected"
   | "checkpoint.saved";
@@ -19,8 +20,8 @@ export interface ExecutionEvent {
   timestamp: string;
   type: ExecutionEventType;
   mode: "simulation";
-  component: "fastapi" | "langgraph" | "simulation_model" | "python_tools" | "postgresql";
-  status: "running" | "completed" | "failed" | "cancelled" | "limit_reached" | null;
+  component: "fastapi" | "langgraph" | "simulation_model" | "python_tools" | "mcp_client" | "mcp_server" | "postgresql";
+  status: "running" | "awaiting_approval" | "completed" | "failed" | "cancelled" | "limit_reached" | null;
   node_id: string | null;
   operation_id: string | null;
   parent_operation_id: string | null;

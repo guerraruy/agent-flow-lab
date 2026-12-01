@@ -7,14 +7,18 @@ from uuid import UUID
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphRecursionError
+from langgraph.types import Command
 from langsmith import tracing_context
+from mcp import ClientSession
 
 from app.engine.contracts import (
+    Approval,
     Contract,
     EventDetails,
     JsonObject,
     Locale,
     Mode,
+    PendingAction,
     Run,
     RunStatus,
     SimulationModel,
@@ -41,7 +45,7 @@ class Limits:
     session_rate: int = 10
     network_rate: int = 40
     seconds: float = 20
-    recursion: int = 12
+    recursion: int = 20
 
 
 class ExecutionManager:
@@ -50,6 +54,7 @@ class ExecutionManager:
         store: ExecutionStore,
         checkpointer: BaseCheckpointSaver,
         scenarios: tuple[Scenario, ...],
+        mcp: ClientSession,
         limits: Limits = Limits(),
     ) -> None:
         self.store = store
@@ -60,6 +65,7 @@ class ExecutionManager:
             for key, scenario in self.scenarios.items()
         }
         self.model = SimulationModel()
+        self.mcp = mcp
         self._active: dict[UUID, tuple[RunContext, asyncio.Task[None]]] = {}
         self._admission = asyncio.Lock()
 
@@ -90,21 +96,45 @@ class ExecutionManager:
                 session_rate=self.limits.session_rate,
                 network_rate=self.limits.network_rate,
             )
-            context = RunContext(
-                run.id,
-                run.locale,
-                self.store,
-                self.model,
-                frozenset(scenario.metadata.allowed_tools),
-                scenario.max_models,
-                scenario.max_tools,
-            )
-            task = asyncio.create_task(
-                self._execute(run, context), name=f"workflow:{run.id}"
-            )
-            self._active[run.id] = (context, task)
-            task.add_done_callback(lambda _: self._active.pop(run.id, None))
+            self._schedule(run)
         return run
+
+    async def resume(self, owner: UUID, run_id: UUID, approval: Approval) -> Run | None:
+        async with self._admission:
+            run = await self.store.resume(
+                owner,
+                run_id,
+                approval,
+                global_active=self.limits.global_active,
+                session_active=self.limits.session_active,
+            )
+            if run:
+                self._schedule(run, approval)
+        return run
+
+    def _schedule(self, run: Run, approval: Approval | None = None) -> None:
+        scenario = self.scenarios[run.workflow_id]
+        context = RunContext(
+            run.id,
+            run.locale,
+            self.store,
+            self.model,
+            frozenset(scenario.metadata.allowed_tools),
+            scenario.max_models,
+            scenario.max_tools,
+            self.mcp,
+        )
+        task = asyncio.create_task(
+            self._execute(run, context, approval), name=f"workflow:{run.id}"
+        )
+        self._active[run.id] = (context, task)
+
+        def forget(completed: asyncio.Task[None]) -> None:
+            current = self._active.get(run.id)
+            if current and current[1] is completed:
+                del self._active[run.id]
+
+        task.add_done_callback(forget)
 
     async def cancel(self, owner: UUID, run_id: UUID) -> Run | None:
         run = await self.store.request_cancel(owner, run_id)
@@ -118,7 +148,9 @@ class ExecutionManager:
             context.stop.set()
         await asyncio.gather(*(task for _, task in active))
 
-    async def _invoke(self, run: Run, context: RunContext) -> Contract:
+    async def _invoke(
+        self, run: Run, context: RunContext, approval: Approval | None
+    ) -> Contract | PendingAction:
         graph = self.graphs[run.workflow_id]
         config = {
             "configurable": {"thread_id": str(run.id)},
@@ -127,7 +159,9 @@ class ExecutionManager:
         # The result comes from a successfully saved graph state.
         with tracing_context(enabled=False):
             stream = graph.astream(
-                {"input": run.input},
+                Command(resume=approval.model_dump(mode="json"))
+                if approval
+                else {"input": run.input},
                 config,
                 context=context,
                 stream_mode="updates",
@@ -136,7 +170,7 @@ class ExecutionManager:
             async with aclosing(stream):
                 async for update in stream:
                     for node, change in update.items():
-                        if change:
+                        if node != "__interrupt__" and change:
                             await context.emit(
                                 EventDetails(
                                     type="state.updated",
@@ -148,25 +182,35 @@ class ExecutionManager:
                             )
                     context.ensure_running()
             snapshot = await graph.aget_state(config)
+        if snapshot.interrupts:
+            (pause,) = snapshot.interrupts
+            return PendingAction.model_validate(pause.value)
         return self.scenarios[run.workflow_id].result_model.model_validate(
             snapshot.values["result"]
         )
 
-    async def _execute(self, run: Run, context: RunContext) -> None:
+    async def _execute(
+        self, run: Run, context: RunContext, approval: Approval | None
+    ) -> None:
         started = perf_counter()
         status: RunStatus = "failed"
         reason: str | None = None
         result = None
+        pending = None
         token = current_run.set(context)
         try:
             async with asyncio.timeout(self.limits.seconds):
-                if not await self.store.start(run.id):
+                if approval is None and not await self.store.start(run.id):
                     raise RunStopped
                 context.ensure_running()
-                output = await self._invoke(run, context)
+                output = await self._invoke(run, context, approval)
                 context.ensure_running()
-                result = output.model_dump(mode="json")
-                status = "completed"
+                if isinstance(output, PendingAction):
+                    pending = output
+                    status = "awaiting_approval"
+                else:
+                    result = output.model_dump(mode="json")
+                    status = "completed"
         except RunStopped:
             # A persisted visitor cancellation takes precedence in finish().
             reason = "backend_interrupted"
@@ -188,6 +232,7 @@ class ExecutionManager:
                     reason=reason,
                     result=result,
                     duration_ms=elapsed_ms(started),
+                    pending=pending,
                 )
             except Exception as error:
                 # The next startup can recover a row if PostgreSQL was unavailable.

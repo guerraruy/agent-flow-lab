@@ -5,6 +5,7 @@ import type { ExecutionEvent } from "../../lib/execution-event";
 import type { Run } from "./api";
 import { selectionDetails } from "./flow";
 import type { Observations, Selection } from "./observations";
+import { SupportFacts } from "./support";
 
 export function timeLabel(timestamp: string, locale: Locale) {
   return new Intl.DateTimeFormat(locale, {
@@ -83,7 +84,7 @@ export function Trace({ copy, locale, events, selection, select }: {
   </ol>;
 }
 
-const outcomes = ["processing", "shipped", "delivered", "order_not_found", "unsupported"] as const;
+const outcomes = ["processing", "shipped", "delivered", "order_not_found", "unsupported", "shipment_pending", "shipment_missing", "shipment_unavailable", "ineligible", "rejected", "recorded"] as const;
 const reasons = ["execution_failed", "execution_timeout", "backend_interrupted"] as const;
 
 export function Overview({ copy, locale, run, events, observations, select }: {
@@ -91,31 +92,48 @@ export function Overview({ copy, locale, run, events, observations, select }: {
   observations: Observations; select: (selection: Selection) => void;
 }) {
   const end = observations.end;
-  const timestampMs = (event: ExecutionEvent) => Date.parse(event.timestamp)
-    + Number(`0.${event.timestamp.match(/\.\d{3}(\d+)/)?.[1] ?? "0"}`);
-  const original = events.length ? timestampMs(events[0]) : 0;
-  const elapsed = (event: ExecutionEvent) => Math.max(0, timestampMs(event) - original);
+  const timestampMs = (timestamp: string) => Date.parse(timestamp)
+    + Number(`0.${timestamp.match(/\.\d{3}(\d+)/)?.[1] ?? "0"}`);
+  const original = events.length ? timestampMs(events[0].timestamp) : 0;
+  const interrupted = events.find((event) => event.type === "workflow.interrupted");
+  const continued = events.find((event) => event.type === "workflow.resumed")
+    ?? (end?.status === "cancelled" ? end : undefined);
+  const pauseStart = interrupted ? timestampMs(interrupted.timestamp) : 0;
+  const wait = interrupted && continued ? Math.max(0, timestampMs(continued.timestamp) - pauseStart) : 0;
+  const elapsed = (timestamp: string) => {
+    const time = timestampMs(timestamp);
+    const paused = Math.min(wait, Math.max(0, time - pauseStart));
+    return Math.max(0, time - original - paused);
+  };
   const marks = events
     .filter((event) => !event.operation_id || !event.type.endsWith(".started") || observations.open.has(event.operation_id))
     .map((event) => {
       const start = event.operation_id ? observations.starts.get(event.operation_id) : undefined;
-      // Instant observations have a point. Completed operations can have a measured interval.
-      const duration = start ? event.duration_ms ?? 0 : 0;
-      return { event, duration, offset: elapsed(start ?? event) };
+      const serverStart = event.data.started_at;
+      const duration = event.type.startsWith("workflow.") ? 0 : event.duration_ms ?? 0;
+      const offset = typeof serverStart === "string" ? elapsed(serverStart)
+        : start ? elapsed(start.timestamp) : Math.max(0, elapsed(event.timestamp) - duration);
+      return { event, duration, offset };
     });
-  const interval = Math.max(0, ...events.map(elapsed), ...marks.map(({ offset, duration }) => offset + duration));
+  const interval = Math.max(0, ...events.map((event) => elapsed(event.timestamp)), ...marks.map(({ offset, duration }) => offset + duration));
+  const waitLabel = new Intl.NumberFormat(locale, {
+    style: "unit", unit: "second", maximumFractionDigits: 2,
+  }).format(wait / 1000);
   const result = end ? run?.result : null;
   const outcome = outcomes.find((candidate) => candidate === result?.outcome);
   const reason = reasons.find((candidate) => candidate === run?.reason);
-  const usd = end?.data.api_cost_usd;
+  const checkpoint = end ?? observations.pause;
+  const usd = checkpoint?.data.api_cost_usd;
 
   return (
     <section className="lab-panel overview">
       <h2>{copy.overview}</h2>
       <dl className="metrics">
-        <div><dt>{copy.duration}</dt><dd>{end?.duration_ms == null ? "—" : measure(end.duration_ms, locale)}</dd></div>
+        <div><dt>{copy.duration}</dt><dd>{checkpoint?.duration_ms == null ? "—" : measure(checkpoint.duration_ms, locale)}</dd></div>
         <div><dt>{copy.modelCalls}</dt><dd>{events.length ? events.filter((event) => event.type === "model.started").length.toLocaleString(locale) : "—"}</dd></div>
         <div><dt>{copy.toolCalls}</dt><dd>{events.length ? events.filter((event) => event.type === "tool.started").length.toLocaleString(locale) : "—"}</dd></div>
+        <div><dt>{copy.mcpCalls}</dt><dd>{events.length ? events.filter((event) => event.type === "mcp.tool.started").length.toLocaleString(locale) : "—"}</dd></div>
+        <div><dt>{copy.checkpoints}</dt><dd>{events.length ? events.filter((event) => event.type === "checkpoint.saved").length.toLocaleString(locale) : "—"}</dd></div>
         <div><dt>{copy.apiCost}</dt><dd>{usd === "0" ? new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(0) : "—"}</dd></div>
       </dl>
       <div className="overview-detail">
@@ -123,6 +141,7 @@ export function Overview({ copy, locale, run, events, observations, select }: {
           <h3>{copy.timeline}</h3>
           {marks.length ? <>
             <p className="muted">{copy.timelineHelp}</p>
+            {wait > 0 && <p className="timeline-wait"><span className="state-dot" />{copy.approvalWait} <strong>{waitLabel}</strong></p>}
             <div className="timeline-scale"><span>{measure(0, locale)}</span><span>{measure(interval, locale)}</span></div>
             <ol>
               {marks.map(({ event, offset, duration }) => {
@@ -145,8 +164,9 @@ export function Overview({ copy, locale, run, events, observations, select }: {
           {typeof result?.message === "string" ? <>
             {outcome && <span className="result-tag">{copy[outcome]}</span>}
             <p className="result-message" lang={run?.locale}>{result.message}</p>
+            <SupportFacts copy={copy} locale={locale} result={result} />
           </> : <p className="muted">{end && run && !["created", "running"].includes(run.status)
-            ? reason ? copy[reason] : copy.noOutput : copy.noResult}</p>}
+            ? reason ? copy[reason] : copy.noOutput : run?.status === "awaiting_approval" ? copy.resultAfterDecision : copy.noResult}</p>}
         </section>
       </div>
     </section>
