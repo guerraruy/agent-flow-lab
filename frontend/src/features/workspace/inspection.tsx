@@ -68,7 +68,7 @@ export function Inspector({ workflowId, copy, locale, events, selection, open, o
             {plannerRouteText(event, copy, locale) && <p className="review-trace-note">
               {plannerRouteText(event, copy, locale)?.heading} · {plannerRouteText(event, copy, locale)?.detail}
             </p>}
-            {event.type === "retry.scheduled" && <p className="retry-note">{copy.riskRetryNote}</p>}
+            {event.type === "retry.scheduled" && event.component === "python_tools" && <p className="retry-note">{copy.riskRetryNote}</p>}
             <pre>{JSON.stringify(event.data, null, 2)}</pre>
           </details>
         ))}
@@ -141,6 +141,14 @@ export function Overview({ workflowId, plannerTitle, copy, locale, run, events, 
   const reason = reasons.find((candidate) => candidate === run?.reason);
   const checkpoint = end ?? observations.pause;
   const usd = checkpoint?.data.api_cost_usd;
+  const uncertain = checkpoint?.data.uncertain_cost_usd;
+  const live = run?.mode === "live";
+  const reported = live ? events.filter((event) => event.component === "openai"
+    && typeof event.data.total_tokens === "number") : [];
+  const tokens = reported.reduce((total, event) => total + Number(event.data.total_tokens), 0);
+  const currency = new Intl.NumberFormat(locale, {
+    style: "currency", currency: "USD", maximumFractionDigits: 14,
+  });
 
   return (
     <section className={`lab-panel overview${launch || quality || planner ? " expanded-result" : ""}`}>
@@ -152,7 +160,9 @@ export function Overview({ workflowId, plannerTitle, copy, locale, run, events, 
         <div><dt>{planner ? copy.projectPlanner.delegations : quality ? copy.qualityCycles : launch ? copy.retries : copy.mcpCalls}</dt><dd>{events.length
           ? events.filter(planner ? plannerRequest : quality ? reviewRoute : (event) => event.type === (launch ? "retry.scheduled" : "mcp.tool.started")).length.toLocaleString(locale) : "—"}</dd></div>
         <div><dt>{copy.checkpoints}</dt><dd>{events.length ? events.filter((event) => event.type === "checkpoint.saved").length.toLocaleString(locale) : "—"}</dd></div>
-        <div><dt>{copy.apiCost}</dt><dd>{usd === "0" ? new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(0) : "—"}</dd></div>
+        <div><dt>{live ? copy.estimatedApiCost : copy.apiCost}</dt><dd>{typeof usd === "string" ? currency.format(Number(usd)) : "—"}</dd></div>
+        {live && reported.length > 0 && <div><dt>{copy.reportedTokens}</dt><dd>{tokens.toLocaleString(locale)}</dd></div>}
+        {live && typeof uncertain === "string" && Number(uncertain) > 0 && <div><dt>{copy.uncertainApiCost}</dt><dd>{currency.format(Number(uncertain))}</dd></div>}
       </dl>
       <div className="overview-detail">
         <section className="timeline">

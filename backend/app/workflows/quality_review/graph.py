@@ -47,7 +47,15 @@ async def generate_specification(
     value = ReviewInput.model_validate(state["input"])
     previous = Version.model_validate(state["review"]) if "review" in state else None
     draft = await context.decide(
-        ModelOperation("draft_specification", Specification, generate),
+        ModelOperation(
+            "draft_specification",
+            Specification,
+            generate,
+            "Draft a focused feature specification covering the supplied requirement "
+            "IDs, verifiable given/when/then criteria, and a relevant failure case. "
+            "When revising, address supplied feedback while preserving valid content "
+            "and the original scope. Do not invent requirement IDs.",
+        ),
         GeneratorRequest(
             locale=context.locale,
             brief=make_brief(value, context.locale),
@@ -78,7 +86,15 @@ async def evaluate_specification(
         output=lambda result: result.model_dump(mode="json"),
     )
     evaluation = await context.decide(
-        ModelOperation("judge_specification", Evaluation, evaluate),
+        ModelOperation(
+            "judge_specification",
+            Evaluation,
+            evaluate,
+            "Evaluate the specification using the brief and validation results. "
+            "Score each rubric dimension from 0 to 100. Give concrete issues and "
+            "actionable feedback with stable IDs. Do not infer missing requirements "
+            "or give credit for unverified acceptance criteria.",
+        ),
         EvaluatorRequest(
             locale=context.locale,
             brief=brief,

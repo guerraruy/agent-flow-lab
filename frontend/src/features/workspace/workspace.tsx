@@ -187,9 +187,11 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
           <p>{launch ? copy.launchText : quality ? copy.qualityText : planner ? copy.plannerText : copy.supportText}</p>
         </div>
         <div className="workspace-mode">
-          <div><span className="sim-badge"><span />{copy.simulation}</span>
-            <span className="mode-lock"><LockKeyhole size={14} />{copy.live}</span></div>
-          <p>{copy.simulationText}</p>
+          {run?.mode === "live" ? <span className="sim-badge"><span />{copy.liveExecution}</span> : <>
+            <div><span className="sim-badge"><span />{copy.simulation}</span>
+              <span className="mode-lock"><LockKeyhole size={14} />{copy.live}</span></div>
+            <p>{copy.simulationText}</p>
+          </>}
         </div>
       </div>
 

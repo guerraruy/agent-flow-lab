@@ -13,15 +13,16 @@ export type ExecutionEventType =
   | "state.updated"
   | "route.selected"
   | "checkpoint.saved"
-  | "retry.scheduled";
+  | "retry.scheduled"
+  | `budget.${"reserved" | "denied"}`;
 
 export interface ExecutionEvent {
   run_id: string;
   sequence: number;
   timestamp: string;
   type: ExecutionEventType;
-  mode: "simulation";
-  component: "fastapi" | "langgraph" | "simulation_model" | "python_tools" | "pandas" | "numpy" | "mcp_client" | "mcp_server" | "postgresql";
+  mode: "simulation" | "live";
+  component: "fastapi" | "langgraph" | "simulation_model" | "openai" | "python_tools" | "pandas" | "numpy" | "mcp_client" | "mcp_server" | "postgresql";
   status: "running" | "awaiting_approval" | "completed" | "failed" | "cancelled" | "limit_reached" | null;
   node_id: string | null;
   operation_id: string | null;

@@ -7,6 +7,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
+from pydantic import Field
 
 from app.engine.contracts import (
     Contract,
@@ -40,7 +41,9 @@ BRANCHES: tuple[Branch, ...] = (
 
 
 class Interpretation(Contract):
-    findings: list[str]
+    findings: list[Annotated[str, Field(min_length=1, max_length=400)]] = Field(
+        min_length=1, max_length=5
+    )
 
 
 class MarketReport(Contract):
@@ -170,7 +173,13 @@ async def market_analysis(
         context, "summarize_market", value, lambda: market_facts(value), "pandas"
     )
     review = await context.decide(
-        ModelOperation("interpret_market", Interpretation, interpret_market),
+        ModelOperation(
+            "interpret_market",
+            Interpretation,
+            interpret_market,
+            "Explain the product's market position and competition from the supplied "
+            "market facts in up to three short findings.",
+        ),
         MarketRequest(**facts.model_dump(), locale=context.locale),
     )
     await context.route("market_analysis", "aggregate_analysis")
@@ -200,7 +209,14 @@ async def financial_analysis(
         output=lambda points: {"points": [p.model_dump(mode="json") for p in points]},
     )
     review = await context.decide(
-        ModelOperation("interpret_finance", Interpretation, interpret_finance),
+        ModelOperation(
+            "interpret_finance",
+            Interpretation,
+            interpret_finance,
+            "Explain profitability and break-even implications in up to three short "
+            "findings. Treat all given financial figures as computed and do not "
+            "recalculate or invent figures.",
+        ),
         FinanceRequest(**facts.model_dump(), locale=context.locale),
     )
     await context.route("financial_analysis", "aggregate_analysis")
@@ -247,7 +263,13 @@ async def assess_risk(value: LaunchInput, context: RunContext) -> RiskReport:
             attempt=2,
         )
     review = await context.decide(
-        ModelOperation("interpret_risks", Interpretation, interpret_risk),
+        ModelOperation(
+            "interpret_risks",
+            Interpretation,
+            interpret_risk,
+            "Identify dependencies, risks, and uncertainties from the supplied "
+            "fictional risk facts in up to three short findings.",
+        ),
         RiskRequest(**facts.model_dump(), locale=context.locale),
     )
     return RiskReport(facts=facts, interpretation=review)
@@ -315,7 +337,14 @@ async def recommend_launch(
     assessment = Assessment.model_validate(state["assessment"])
     context = runtime.context
     summary = await context.decide(
-        ModelOperation("summarize_launch", Interpretation, interpret_recommendation),
+        ModelOperation(
+            "summarize_launch",
+            Interpretation,
+            interpret_recommendation,
+            "Explain the given recommendation using the available branch reports "
+            "in up to three short findings. Acknowledge any missing report and do "
+            "not override the recommendation or invent data.",
+        ),
         SynthesisRequest(
             locale=context.locale,
             recommendation=assessment.recommendation,

@@ -18,7 +18,7 @@ export interface Run {
   id: string;
   workflow_id: string;
   locale: Locale;
-  mode: "simulation";
+  mode: "simulation" | "live";
   status: RunStatus;
   input: JsonObject;
   result: JsonObject | null;

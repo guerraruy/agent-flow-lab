@@ -49,6 +49,7 @@ const architectureNodes = {
   fastapi: { name: "FastAPI", detail: "fastapiHelp", tech: "REST / SSE", icon: Server, x: 223, y: 0, tone: "cyan", file: "backend/app/api/runs.py" },
   langgraph: { name: "LangGraph", detail: "langgraphHelp", tech: "StateGraph", icon: GitBranch, x: 446, y: 0, tone: "violet", file: "backend/app/engine/manager.py" },
   simulation_model: { name: "simulation_model", detail: "simulation_modelHelp", tech: "SimulationModel", icon: Cpu, x: 690, y: 0, tone: "violet", file: "backend/app/engine/contracts.py" },
+  openai: { name: "OpenAI", detail: "openaiHelp", tech: "Responses API", icon: Cpu, x: 690, y: 0, tone: "violet", file: "backend/app/integrations/openai_model.py" },
   python_tools: { name: "python_tools", detail: "python_toolsHelp", tech: "Python", icon: CodeXml, x: 223, y: 118, tone: "teal", file: "backend/app/workflows/support_policy.py" },
   mcp_client: { name: "mcp_client", detail: "mcp_clientHelp", tech: "tools/call", icon: Plug, x: 446, y: 118, tone: "mcp", file: "backend/app/integrations/support_mcp.py" },
   mcp_server: { name: "mcp_server", detail: "mcp_serverHelp", tech: "JSON-RPC · stdio", icon: Cable, x: 690, y: 118, tone: "mcp", file: "backend/app/integrations/support_mcp_server.py" },
@@ -134,7 +135,7 @@ const mobileWorkflow: Record<string, [number, number]> = {
 };
 const mobileArchitecture: Record<string, [number, number]> = {
   browser: [0, 0], fastapi: [230, 0], langgraph: [230, 115],
-  simulation_model: [0, 115], python_tools: [0, 230], postgresql: [0, 345],
+  simulation_model: [0, 115], openai: [0, 115], python_tools: [0, 230], postgresql: [0, 345],
   mcp_client: [230, 230], mcp_server: [230, 345],
   pandas: [230, 230], numpy: [230, 345],
 };
@@ -194,8 +195,9 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
     ? events.findLast((event) => plannerRequest(event)
       || (event.type === "route.selected" && event.data.target === "finish_plan"))
     : undefined;
+  const live = events[0]?.mode === "live";
   const components = Object.keys(architectureNodes).filter((id) =>
-    !(nonMcp && id.startsWith("mcp_")) && (launch || (id !== "pandas" && id !== "numpy")));
+    (live ? id !== "simulation_model" : id !== "openai") && !(nonMcp && id.startsWith("mcp_")) && (launch || (id !== "pandas" && id !== "numpy")));
   const nodes: DiagramNode[] = (architecture ? components : workflow.nodes).map((id, index) => {
     const spec = architecture ? architectureNodes[id as keyof typeof architectureNodes] : planner ? plannerNodes[id as keyof typeof plannerNodes] : workflowNodes[id as keyof typeof workflowNodes];
     const kind = architecture ? "component" : "node";
@@ -235,7 +237,7 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
     const connections: [string, string, Position, Position][] = [
       ["fastapi", "browser", Position.Left, Position.Right],
       ["fastapi", "langgraph", mobile ? Position.Bottom : Position.Right, mobile ? Position.Top : Position.Left],
-      ["langgraph", "simulation_model", mobile ? Position.Left : Position.Right, mobile ? Position.Right : Position.Left],
+      ["langgraph", live ? "openai" : "simulation_model", mobile ? Position.Left : Position.Right, mobile ? Position.Right : Position.Left],
       ["langgraph", "python_tools", Position.Bottom, mobile && (launch || planner) ? Position.Right : Position.Top],
       ["langgraph", "pandas", Position.Bottom, Position.Top],
       ["langgraph", "numpy", mobile ? Position.Right : Position.Bottom, mobile ? Position.Right : Position.Top],

@@ -53,11 +53,14 @@ EventType = Literal[
     "mcp.tool.cancelled",
     "checkpoint.saved",
     "retry.scheduled",
+    "budget.reserved",
+    "budget.denied",
 ]
 Component = Literal[
     "fastapi",
     "langgraph",
     "simulation_model",
+    "openai",
     "python_tools",
     "pandas",
     "numpy",
@@ -69,6 +72,10 @@ Component = Literal[
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class RunLimit(Exception):
+    """Contains a stable, public limit reason."""
 
 
 ApprovalDecision = Literal["approve", "reject"]
@@ -96,7 +103,7 @@ class Run(Contract):
     id: UUID
     workflow_id: str
     locale: Locale
-    mode: Literal["simulation"]
+    mode: Mode
     status: RunStatus
     input: JsonObject
     result: JsonObject | None
@@ -134,7 +141,7 @@ class ExecutionEvent(EventDetails):
     run_id: UUID
     sequence: int
     timestamp: datetime
-    mode: Literal["simulation"] = "simulation"
+    mode: Mode = "simulation"
 
 
 @dataclass(frozen=True)
@@ -142,6 +149,8 @@ class ModelOperation[Input: Contract, Output: Contract]:
     name: str
     output: type[Output]
     simulate: Callable[[Input], Output]
+    instructions: str = ""
+    function: bool = False
 
 
 class ModelAdapter(Protocol):

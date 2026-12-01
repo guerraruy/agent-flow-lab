@@ -22,10 +22,12 @@ from app.engine.contracts import (
     Locale,
     Mode,
     Run,
+    RunLimit,
 )
-from app.engine.manager import ExecutionManager, LiveUnavailable, UnknownWorkflow
+from app.engine.manager import ExecutionManager, UnknownWorkflow
 from app.engine.registry import WorkflowMetadata
-from app.persistence.executions import ApprovalConflict, RunLimit
+from app.persistence.budget import LiveUnavailable
+from app.persistence.executions import ApprovalConflict
 
 router = APIRouter()
 COOKIE = "agentflow_session"
@@ -232,8 +234,8 @@ async def create_run(request: Request, manager: Engine, owner: Owner) -> Run:
         )
     except ValidationError:
         raise APIError(422, "invalid_input") from None
-    except LiveUnavailable:
-        raise APIError(403, "live_unavailable") from None
+    except LiveUnavailable as error:
+        raise APIError(403, "live_unavailable", str(error)) from None
     except UnknownWorkflow:
         raise APIError(404, "workflow_not_found") from None
     except RunLimit as error:
@@ -288,6 +290,8 @@ async def resume_run(
         raise APIError(422, "invalid_input") from None
     except ApprovalConflict:
         raise APIError(409, "approval_conflict") from None
+    except LiveUnavailable as error:
+        raise APIError(403, "live_unavailable", str(error)) from None
     except RunLimit as error:
         raise APIError(429, "run_limit", str(error)) from None
     if run is None:

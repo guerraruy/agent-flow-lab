@@ -1,4 +1,6 @@
+from collections.abc import Callable
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from psycopg import AsyncConnection
@@ -13,11 +15,15 @@ from app.engine.contracts import (
     ExecutionEvent,
     JsonObject,
     Locale,
+    Mode,
     PendingAction,
     RecordedAction,
     Run,
+    RunLimit,
     RunStatus,
 )
+from app.engine.live_policy import Price, ScenarioPolicy
+from app.persistence import budget
 
 RUN_COLUMNS = """
     r.id, r.workflow_id, r.mode, r.locale, r.status, r.input, r.result, r.reason,
@@ -26,10 +32,6 @@ RUN_COLUMNS = """
     CASE WHEN r.status = 'awaiting_approval' THEN r.pending_action END AS pending_action
 """
 ACTIVE = tuple(sorted(ACTIVE_STATUSES))
-
-
-class RunLimit(Exception):
-    """Contains a stable, public limit reason."""
 
 
 class ApprovalConflict(Exception):
@@ -95,9 +97,11 @@ class ExecutionStore:
         session_active: int,
         session_rate: int,
         network_rate: int,
+        live: tuple[ScenarioPolicy, Price] | None = None,
     ) -> Run:
         # The single execution manager serializes admissions through this transaction.
         async with self.pool.connection() as conn, conn.transaction():
+            settings = await budget.lock_settings(conn) if live else None
             await self._check_capacity(conn, owner, global_active, session_active)
             recent = await (
                 await conn.execute(
@@ -122,13 +126,44 @@ class ExecutionStore:
                 INSERT INTO workflow_runs AS r
                     (id, session_id, network_key, workflow_id, locale,
                      mode, status, input)
-                VALUES (%s, %s, %s, %s, %s, 'simulation', 'created', %s)
+                VALUES (%s, %s, %s, %s, %s, %s, 'created', %s)
                 RETURNING {RUN_COLUMNS}
                 """,
-                    (uuid4(), owner, network, workflow, locale, Jsonb(value)),
+                    (
+                        uuid4(),
+                        owner,
+                        network,
+                        workflow,
+                        locale,
+                        "live" if live else "simulation",
+                        Jsonb(value),
+                    ),
                 )
             ).fetchone()
-        return Run.model_validate(row)
+            run = Run.model_validate(row)
+            if live and settings:
+                amount = await budget.reserve_new(conn, run.id, owner, *live, settings)
+                await self._reserved(conn, run.id, amount)
+                run = await self._owned(conn, owner, run.id)
+                assert run is not None
+        return run
+
+    @classmethod
+    async def _reserved(
+        cls,
+        conn: budget.Conn,
+        run_id: UUID,
+        amount: Decimal,
+    ) -> None:
+        await cls._append(
+            conn,
+            run_id,
+            EventDetails(
+                type="budget.reserved",
+                component="postgresql",
+                data={"reserved_usd": str(amount), "usage_source": "reservation"},
+            ),
+        )
 
     async def recent_runs(self, owner: UUID) -> list[Run]:
         async with self.pool.connection() as conn:
@@ -191,7 +226,7 @@ class ExecutionStore:
             await conn.execute(
                 """
             UPDATE workflow_runs SET event_sequence = event_sequence + 1
-            WHERE id = %s RETURNING event_sequence
+            WHERE id = %s RETURNING event_sequence, mode
             """,
                 (run_id,),
             )
@@ -201,6 +236,7 @@ class ExecutionStore:
             run_id=run_id,
             sequence=row["event_sequence"],
             timestamp=datetime.now(UTC),
+            mode=row["mode"],
             **details.model_dump(),
         )
         await conn.execute(
@@ -242,13 +278,15 @@ class ExecutionStore:
         *,
         global_active: int,
         session_active: int,
+        live_settings: Callable[[str], tuple[ScenarioPolicy, Price]] | None = None,
     ) -> Run | None:
         async with self.pool.connection() as conn, conn.transaction():
             # Serialize claim/cancel for this run, even on repeated submissions.
             row = await (
                 await conn.execute(
                     """
-                    SELECT r.status, r.pending_action FROM workflow_runs r
+                    SELECT r.status, r.pending_action, r.mode, r.workflow_id
+                    FROM workflow_runs r
                     JOIN visitor_sessions s ON s.id = r.session_id
                     WHERE r.id = %s AND s.id = %s AND s.expires_at > now()
                     FOR UPDATE OF r
@@ -263,7 +301,17 @@ class ExecutionStore:
                 != approval.action_id
             ):
                 raise ApprovalConflict
+            settings = (
+                await budget.lock_settings(conn) if row["mode"] == "live" else None
+            )
             await self._check_capacity(conn, owner, global_active, session_active)
+            if settings:
+                if live_settings is None:
+                    raise budget.LiveUnavailable("live_unconfigured")
+                amount = await budget.resume_budget(
+                    conn, run_id, owner, *live_settings(row["workflow_id"]), settings
+                )
+                await self._reserved(conn, run_id, amount)
             await conn.execute(
                 "UPDATE workflow_runs SET status = 'running', approval_decision = %s "
                 "WHERE id = %s",
@@ -354,6 +402,11 @@ class ExecutionStore:
             ).fetchone()
             if row:
                 cancelled = row["status"] == "cancelled"
+                cost = (
+                    await self._release_cost(conn, run_id, run.mode)
+                    if cancelled
+                    else {}
+                )
                 await self._append(
                     conn,
                     run_id,
@@ -364,7 +417,7 @@ class ExecutionStore:
                         component="fastapi",
                         status="cancelled" if cancelled else None,
                         duration_ms=row["active_duration_ms"] if cancelled else None,
-                        data={"api_cost_usd": "0", "reason": "visitor_cancelled"}
+                        data={**cost, "reason": "visitor_cancelled"}
                         if cancelled
                         else {},
                     ),
@@ -385,7 +438,7 @@ class ExecutionStore:
         async with self.pool.connection() as conn, conn.transaction():
             row = await (
                 await conn.execute(
-                    "SELECT status, cancel_requested, active_duration_ms "
+                    "SELECT status, cancel_requested, active_duration_ms, mode "
                     "FROM workflow_runs WHERE id = %s FOR UPDATE",
                     (run_id,),
                 )
@@ -430,9 +483,18 @@ class ExecutionStore:
                     component="fastapi",
                     status=status,
                     duration_ms=duration if duration_ms is not None else None,
-                    data={"api_cost_usd": "0", "reason": reason},
+                    data={
+                        **await self._release_cost(conn, run_id, row["mode"]),
+                        "reason": reason,
+                    },
                 ),
             )
+
+    @staticmethod
+    async def _release_cost(conn: budget.Conn, run_id: UUID, mode: Mode) -> JsonObject:
+        if mode == "live":
+            return await budget.release_budget(conn, run_id)
+        return {"api_cost_usd": "0", "usage_source": "simulation"}
 
     async def recover_orphans(self) -> None:
         async with self.pool.connection() as conn:

@@ -1,5 +1,5 @@
 import asyncio
-from typing import Literal, NotRequired, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 from uuid import uuid4
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -7,6 +7,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
+from pydantic import Field
 
 from app.engine.contracts import (
     Approval,
@@ -59,6 +60,10 @@ class ReplyContext(Contract):
     policy: PolicyOutcome | None
     approval: ApprovalDecision | None
     transaction: RecordedAction | None
+
+
+class ReplyMessage(Contract):
+    message: Annotated[str, Field(min_length=1, max_length=1000)]
 
 
 class SupportResult(Evidence):
@@ -118,7 +123,7 @@ def choose_tools(context: SelectionContext) -> ToolSelection:
     )
 
 
-def compose_reply(context: ReplyContext) -> SupportResult:
+def support_outcome(context: ReplyContext) -> Outcome:
     evidence = context.evidence
     if context.decision.action == "unsupported":
         outcome = "unsupported"
@@ -138,23 +143,48 @@ def compose_reply(context: ReplyContext) -> SupportResult:
         )
     else:
         outcome = evidence.order.status
-    return SupportResult(
-        order=evidence.order,
-        shipment=evidence.shipment,
-        payment=evidence.payment,
-        outcome=outcome,
-        policy=context.policy,
-        approval=context.approval,
-        transaction=context.transaction,
-        message=MESSAGES[context.locale][outcome].format(
-            order_id=context.request.order_id
-        ),
+    return outcome
+
+
+CLASSIFY = ModelOperation(
+    "classify_request",
+    Decision,
+    choose_action,
+    "Choose get_order for supported fictional retail requests. Choose unsupported "
+    "for other requests.",
+)
+SELECT = ModelOperation(
+    "select_read_tools",
+    ToolSelection,
+    choose_tools,
+    "Select shipment information for delivery or missing shipment questions. Select "
+    "payment information for duplicate payments. For refunds and cancellations, read "
+    "shipment and payment evidence to support the policy check. Select neither if the "
+    "order is missing. The graph will execute the selected read-only tools.",
+    function=True,
+)
+
+
+class ReplyRequest(ReplyContext):
+    outcome: Outcome
+
+
+def reply_message(value: ReplyRequest) -> ReplyMessage:
+    return ReplyMessage(
+        message=MESSAGES[value.locale][value.outcome].format(
+            order_id=value.request.order_id
+        )
     )
 
 
-CLASSIFY = ModelOperation("classify_request", Decision, choose_action)
-SELECT = ModelOperation("select_read_tools", ToolSelection, choose_tools)
-REPLY = ModelOperation("compose_reply", SupportResult, compose_reply)
+REPLY = ModelOperation(
+    "compose_reply",
+    ReplyMessage,
+    reply_message,
+    "Write one concise customer-facing reply based on the supplied outcome, evidence "
+    "and policy. Say that any recorded action was fictional and moved no real money. "
+    "Only mention a transaction action or amount if it appears in the supplied data.",
+)
 
 
 def evidence_for(state: SupportState) -> Evidence:
@@ -396,7 +426,18 @@ async def respond(state: SupportState, runtime: Runtime[RunContext]) -> JsonObje
         approval=state.get("approval"),
         transaction=state.get("transaction"),
     )
-    result = await runtime.context.decide(REPLY, value)
+    outcome = support_outcome(value)
+    reply = await runtime.context.decide(
+        REPLY, ReplyRequest(**value.model_dump(), outcome=outcome)
+    )
+    result = SupportResult(
+        **value.evidence.model_dump(),
+        outcome=outcome,
+        message=reply.message,
+        policy=value.policy,
+        approval=value.approval,
+        transaction=value.transaction,
+    )
     return {"result": result.model_dump(mode="json")}
 
 

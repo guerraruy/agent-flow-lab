@@ -18,20 +18,20 @@ from app.engine.contracts import (
     JsonObject,
     Locale,
     Mode,
+    ModelAdapter,
     PendingAction,
     Run,
+    RunLimit,
     RunStatus,
     SimulationModel,
 )
 from app.engine.observation import RunContext, RunStopped, current_run, elapsed_ms
 from app.engine.registry import Scenario
-from app.persistence.executions import ExecutionStore, RunLimit
+from app.integrations.openai_model import ModelFailure, ProtectedOpenAI
+from app.persistence.budget import LiveUnavailable
+from app.persistence.executions import ExecutionStore
 
 logger = logging.getLogger(__name__)
-
-
-class LiveUnavailable(Exception):
-    pass
 
 
 class UnknownWorkflow(Exception):
@@ -46,6 +46,7 @@ class Limits:
     network_rate: int = 40
     seconds: float = 20
     recursion: int = 20
+    live_seconds: float = 90
 
 
 class ExecutionManager:
@@ -56,6 +57,8 @@ class ExecutionManager:
         scenarios: tuple[Scenario, ...],
         mcp: ClientSession,
         limits: Limits = Limits(),
+        *,
+        live: ProtectedOpenAI | None = None,
     ) -> None:
         self.store = store
         self.limits = limits
@@ -65,6 +68,7 @@ class ExecutionManager:
             for key, scenario in self.scenarios.items()
         }
         self.model = SimulationModel()
+        self.live = live
         self.mcp = mcp
         self._active: dict[UUID, tuple[RunContext, asyncio.Task[None]]] = {}
         self._admission = asyncio.Lock()
@@ -78,8 +82,8 @@ class ExecutionManager:
         locale: Locale,
         raw_input: JsonObject,
     ) -> Run:
-        if mode != "simulation":
-            raise LiveUnavailable
+        if mode == "live" and self.live is None:
+            raise LiveUnavailable("live_unconfigured")
         scenario = self.scenarios.get(workflow)
         if scenario is None:
             raise UnknownWorkflow
@@ -95,6 +99,9 @@ class ExecutionManager:
                 session_active=self.limits.session_active,
                 session_rate=self.limits.session_rate,
                 network_rate=self.limits.network_rate,
+                live=self.live.settings(workflow)
+                if mode == "live" and self.live
+                else None,
             )
             self._schedule(run)
         return run
@@ -107,6 +114,7 @@ class ExecutionManager:
                 approval,
                 global_active=self.limits.global_active,
                 session_active=self.limits.session_active,
+                live_settings=self.live.settings if self.live else None,
             )
             if run:
                 self._schedule(run, approval)
@@ -114,15 +122,20 @@ class ExecutionManager:
 
     def _schedule(self, run: Run, approval: Approval | None = None) -> None:
         scenario = self.scenarios[run.workflow_id]
+        model: ModelAdapter = self.model
+        if run.mode == "live":
+            assert self.live is not None
+            model = self.live.for_run(run.id, run.workflow_id, run.locale)
         context = RunContext(
             run.id,
             run.locale,
             self.store,
-            self.model,
+            model,
             frozenset(scenario.metadata.allowed_tools),
             scenario.max_models,
             scenario.max_tools,
             self.mcp,
+            mode=run.mode,
         )
         task = asyncio.create_task(
             self._execute(run, context, approval), name=f"workflow:{run.id}"
@@ -212,7 +225,10 @@ class ExecutionManager:
         pending = None
         token = current_run.set(context)
         try:
-            async with asyncio.timeout(self.limits.seconds):
+            timeout = (
+                self.limits.live_seconds if run.mode == "live" else self.limits.seconds
+            )
+            async with asyncio.timeout(timeout):
                 if approval is None and not await self.store.start(run.id):
                     raise RunStopped
                 context.ensure_running()
@@ -233,6 +249,8 @@ class ExecutionManager:
             status, reason = "limit_reached", "graph_step_limit"
         except RunLimit as error:
             status, reason = "limit_reached", str(error)
+        except ModelFailure as error:
+            reason = str(error)
         except Exception as error:
             reason = "execution_failed"
             logger.error("Run %s failed (%s)", run.id, type(error).__name__)

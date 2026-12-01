@@ -1,6 +1,7 @@
+import logging
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 
 import psycopg
@@ -11,11 +12,13 @@ from fastapi.responses import JSONResponse
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from app.api.runs import APIError, error_response, router
 from app.engine.manager import ExecutionManager
 from app.engine.observation import ObservedPostgresSaver
+from app.integrations.openai_model import ProtectedOpenAI
 from app.integrations.support_mcp import support_mcp
 from app.persistence.executions import ExecutionStore
 from app.workflows.customer_support import SUPPORT
@@ -52,12 +55,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await saver.setup()
         store = ExecutionStore(pool)
         await store.recover_orphans()
-        async with support_mcp(url) as mcp:
+        try:
+            live = ProtectedOpenAI.from_env(store)
+        except ValidationError:
+            logging.getLogger(__name__).warning("Invalid Live configuration")
+            live = None
+        async with AsyncExitStack() as stack:
+            if live:
+                await stack.enter_async_context(live.client)
+            mcp = await stack.enter_async_context(support_mcp(url))
             app.state.engine = ExecutionManager(
                 store,
                 saver,
                 (SUPPORT, PRODUCT_LAUNCH, QUALITY_REVIEW, PROJECT_PLANNER),
                 mcp,
+                live=live,
             )
             try:
                 yield
@@ -111,7 +123,7 @@ def create_app() -> FastAPI:
 class Health(BaseModel):
     status: Literal["ok", "unavailable"]
     database: Literal["ok", "unavailable"]
-    live_enabled: Literal[False] = False
+    live_enabled: bool = False
 
 
 def check_database() -> None:
@@ -119,13 +131,23 @@ def check_database() -> None:
         connection.execute("SELECT 1").fetchone()
 
 
-def health(response: Response) -> Health:
+async def health(request: Request, response: Response) -> Health:
+    manager = request.app.state.engine
+    live_enabled = False
     try:
-        check_database()
-    except KeyError, psycopg.Error:
+        await run_in_threadpool(check_database)
+        if manager and manager.live:
+            async with manager.store.pool.connection() as conn:
+                row = await (
+                    await conn.execute(
+                        "SELECT live_enabled FROM app_settings WHERE singleton"
+                    )
+                ).fetchone()
+                live_enabled = bool(row and row["live_enabled"])
+    except KeyError, psycopg.Error, PoolTimeout, TooManyRequests:
         response.status_code = 503
         return Health(status="unavailable", database="unavailable")
-    return Health(status="ok", database="ok")
+    return Health(status="ok", database="ok", live_enabled=live_enabled)
 
 
 app = create_app()

@@ -23,10 +23,12 @@ from app.engine.contracts import (
     EventType,
     JsonObject,
     Locale,
+    Mode,
     ModelAdapter,
     ModelOperation,
+    RunLimit,
 )
-from app.persistence.executions import ExecutionStore, RunLimit
+from app.persistence.executions import ExecutionStore
 
 
 class RunStopped(Exception):
@@ -69,6 +71,7 @@ class RunContext:
     max_models: int
     max_tools: int
     mcp: ClientSession
+    mode: Mode = "simulation"
     stop: asyncio.Event = field(default_factory=asyncio.Event)
     partial_result: JsonObject | None = None
     _model_calls: int = 0
@@ -174,6 +177,8 @@ class RunContext:
         value: Input,
     ) -> Output:
         self.ensure_running()
+        if self.mode == "live":
+            return await self.model.generate(operation, value)
         if self._model_calls >= self.max_models:
             raise RunLimit("model_call_limit")
         self._model_calls += 1
@@ -191,6 +196,7 @@ class RunContext:
                 "output": response.model_dump(mode="json"),
                 "simulated": True,
                 "api_cost_usd": "0",
+                "usage_source": "simulation",
             },
         )
 

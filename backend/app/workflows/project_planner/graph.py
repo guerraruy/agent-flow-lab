@@ -90,7 +90,15 @@ async def supervisor(state: PlannerState, runtime: Runtime[RunContext]) -> Plann
     context = runtime.context
     value = planning_context(state)
     response = await context.decide(
-        ModelOperation("select_planning_action", SupervisorDecision, supervise),
+        ModelOperation(
+            "select_planning_action",
+            SupervisorDecision,
+            supervise,
+            "Select the next planning action from current findings, assessment, and "
+            "history. Delegate to a specialist only on its first visit. Use revise "
+            "on later visits only if existing findings could address a constraint. "
+            "Finish if the plan is ready or there is no useful next action.",
+        ),
         value,
     )
     decision = response.decision
@@ -197,7 +205,13 @@ async def technical_specialist(
 ) -> PlannerState:
     request = specialist_request(state)
     finding = await runtime.context.decide(
-        ModelOperation("propose_project_scope", TechnicalFinding, technical),
+        ModelOperation(
+            "propose_project_scope",
+            TechnicalFinding,
+            technical,
+            "Choose full or core scope from the project goals, prior decisions "
+            "and computed constraints. Choose core scope if full scope is infeasible.",
+        ),
         request,
     )
     return await record_finding(request, finding, runtime.context)
@@ -209,7 +223,13 @@ async def resource_specialist(
 ) -> PlannerState:
     request = specialist_request(state)
     finding = await runtime.context.decide(
-        ModelOperation("allocate_project_resources", ResourceFinding, resources),
+        ModelOperation(
+            "allocate_project_resources",
+            ResourceFinding,
+            resources,
+            "Choose a procurement option and a staffing level within the supplied "
+            "team size. Account for earlier findings and unresolved constraints.",
+        ),
         request,
     )
     return await record_finding(request, finding, runtime.context)
@@ -221,7 +241,13 @@ async def schedule_specialist(
 ) -> PlannerState:
     request = specialist_request(state)
     finding = await runtime.context.decide(
-        ModelOperation("choose_schedule_strategy", ScheduleFinding, scheduling),
+        ModelOperation(
+            "choose_schedule_strategy",
+            ScheduleFinding,
+            scheduling,
+            "Choose serial or parallel work based on the project deadline, "
+            "available staffing, dependencies, and earlier findings.",
+        ),
         request,
     )
     return await record_finding(request, finding, runtime.context)
