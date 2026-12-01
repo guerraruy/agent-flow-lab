@@ -1,4 +1,4 @@
-import type { launchId, qualityId, supportId, Locale } from "../../lib/catalogue";
+import type { launchId, plannerId, qualityId, supportId, Locale } from "../../lib/catalogue";
 import type { JsonValue } from "../../lib/execution-event";
 
 export type RunStatus = "created" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled" | "limit_reached";
@@ -66,7 +66,15 @@ export interface QualityWorkflow extends WorkflowMetadata {
   } };
 }
 
-export type Workflow = SupportWorkflow | LaunchWorkflow | QualityWorkflow;
+export const plannerFields = ["budget_eur", "deadline_days", "team_size"] as const;
+
+export interface PlannerWorkflow extends WorkflowMetadata {
+  id: typeof plannerId;
+  input_schema: { properties: Record<(typeof plannerFields)[number], { minimum: number; maximum: number }>
+    & { objective: { enum: string[] } } };
+}
+
+export type Workflow = SupportWorkflow | LaunchWorkflow | QualityWorkflow | PlannerWorkflow;
 
 export function apiUrl(path: string) {
   const configured = process.env.NEXT_PUBLIC_API_URL;

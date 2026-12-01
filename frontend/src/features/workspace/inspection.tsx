@@ -1,11 +1,12 @@
 import { ArrowUpRight, ChevronDown, ChevronUp, ListTree, ScanLine } from "lucide-react";
 
-import { launchId, qualityId, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
+import { launchId, plannerId, qualityId, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
 import type { ExecutionEvent } from "../../lib/execution-event";
 import type { Run } from "./api";
 import { selectionDetails } from "./flow";
 import type { Observations, Selection } from "./observations";
 import { QualityResults, reviewRoute } from "./quality";
+import { PlannerResults, plannerRequest, plannerRouteText } from "./planner";
 import { LaunchAnalysis } from "./launch";
 import { SupportFacts } from "./support";
 
@@ -29,7 +30,7 @@ export function Inspector({ workflowId, copy, locale, events, selection, open, o
     if (!selection) return false;
     switch (selection.kind) {
       case "component": return selection.id === "browser" || event.component === selection.id;
-      case "node": return event.node_id === selection.id;
+      case "node": return event.node_id === selection.id || (plannerRequest(event) && event.data.target === selection.id);
       case "event": return event === selectedEvent || (!!selectedEvent?.operation_id && event.operation_id === selectedEvent.operation_id);
     }
   }).reverse();
@@ -64,6 +65,9 @@ export function Inspector({ workflowId, copy, locale, events, selection, open, o
             {reviewRoute(event) && <p className="review-trace-note">
               {copy.qualityIteration} {String(event.data.iteration)} · {copy.qualityLatestScore} {String(event.data.score)} / 100
             </p>}
+            {plannerRouteText(event, copy, locale) && <p className="review-trace-note">
+              {plannerRouteText(event, copy, locale)?.heading} · {plannerRouteText(event, copy, locale)?.detail}
+            </p>}
             {event.type === "retry.scheduled" && <p className="retry-note">{copy.riskRetryNote}</p>}
             <pre>{JSON.stringify(event.data, null, 2)}</pre>
           </details>
@@ -83,7 +87,10 @@ export function Trace({ copy, locale, events, selection, select }: {
         onClick={() => select({ kind: "event", sequence: event.sequence })}>
         <span className="trace-seq">#{event.sequence}</span>
         <span><strong>{event.type === "retry.scheduled" ? copy.retryScheduled : event.type}</strong><small>{event.component}{event.node_id ? ` / ${event.node_id}` : ""}
-          {reviewRoute(event) && ` · ${copy.qualityIteration} ${event.data.iteration} · ${event.data.score}/100`}</small></span>
+          {reviewRoute(event) && ` · ${copy.qualityIteration} ${event.data.iteration} · ${event.data.score}/100`}
+          </small>{plannerRouteText(event, copy, locale) && <small className="planner-trace">
+            {plannerRouteText(event, copy, locale)?.heading} · {plannerRouteText(event, copy, locale)?.detail}
+          </small>}</span>
         <time dateTime={event.timestamp}>{timeLabel(event.timestamp, locale)}</time>
         <span className="trace-duration">{event.duration_ms === null ? "—" : measure(event.duration_ms, locale)}</span>
       </button>
@@ -94,12 +101,13 @@ export function Trace({ copy, locale, events, selection, select }: {
 const outcomes = ["processing", "shipped", "delivered", "order_not_found", "unsupported", "shipment_pending", "shipment_missing", "shipment_unavailable", "ineligible", "rejected", "recorded"] as const;
 const reasons = ["execution_failed", "execution_timeout", "backend_interrupted"] as const;
 
-export function Overview({ workflowId, copy, locale, run, events, observations, select }: {
+export function Overview({ workflowId, plannerTitle, copy, locale, run, events, observations, select }: {
   workflowId: WorkflowId; copy: Copy; locale: Locale; run: Run | null; events: ExecutionEvent[];
-  observations: Observations; select: (selection: Selection) => void;
+  plannerTitle?: string; observations: Observations; select: (selection: Selection) => void;
 }) {
   const launch = workflowId === launchId;
   const quality = workflowId === qualityId;
+  const planner = workflowId === plannerId;
   const end = observations.end;
   const timestampMs = (timestamp: string) => Date.parse(timestamp)
     + Number(`0.${timestamp.match(/\.\d{3}(\d+)/)?.[1] ?? "0"}`);
@@ -135,14 +143,14 @@ export function Overview({ workflowId, copy, locale, run, events, observations, 
   const usd = checkpoint?.data.api_cost_usd;
 
   return (
-    <section className={`lab-panel overview${launch || quality ? " expanded-result" : ""}`}>
+    <section className={`lab-panel overview${launch || quality || planner ? " expanded-result" : ""}`}>
       <h2>{copy.overview}</h2>
       <dl className="metrics">
         <div><dt>{copy.duration}</dt><dd>{checkpoint?.duration_ms == null ? "—" : measure(checkpoint.duration_ms, locale)}</dd></div>
         <div><dt>{copy.modelCalls}</dt><dd>{events.length ? events.filter((event) => event.type === "model.started").length.toLocaleString(locale) : "—"}</dd></div>
         <div><dt>{copy.toolCalls}</dt><dd>{events.length ? events.filter((event) => event.type === "tool.started").length.toLocaleString(locale) : "—"}</dd></div>
-        <div><dt>{quality ? copy.qualityCycles : launch ? copy.retries : copy.mcpCalls}</dt><dd>{events.length
-          ? events.filter(quality ? reviewRoute : (event) => event.type === (launch ? "retry.scheduled" : "mcp.tool.started")).length.toLocaleString(locale) : "—"}</dd></div>
+        <div><dt>{planner ? copy.projectPlanner.delegations : quality ? copy.qualityCycles : launch ? copy.retries : copy.mcpCalls}</dt><dd>{events.length
+          ? events.filter(planner ? plannerRequest : quality ? reviewRoute : (event) => event.type === (launch ? "retry.scheduled" : "mcp.tool.started")).length.toLocaleString(locale) : "—"}</dd></div>
         <div><dt>{copy.checkpoints}</dt><dd>{events.length ? events.filter((event) => event.type === "checkpoint.saved").length.toLocaleString(locale) : "—"}</dd></div>
         <div><dt>{copy.apiCost}</dt><dd>{usd === "0" ? new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(0) : "—"}</dd></div>
       </dl>
@@ -157,11 +165,12 @@ export function Overview({ workflowId, copy, locale, run, events, observations, 
               {marks.map(({ event, offset, duration }) => {
                 const left = interval ? offset / interval * 100 : 0;
                 const span = interval ? duration / interval * 100 : 0;
-                const descriptor = `#${event.sequence} ${event.type} · ${timeLabel(event.timestamp, locale)}`;
+                const delegation = plannerRouteText(event, copy, locale);
+                const descriptor = `#${event.sequence} ${event.type} · ${timeLabel(event.timestamp, locale)}${delegation ? ` · ${delegation.heading}` : ""}`;
                 return <li key={event.sequence}>
                   <button className="timeline-row" title={descriptor} aria-label={descriptor}
                     onClick={() => select({ kind: "event", sequence: event.sequence })}>
-                    <span>#{event.sequence} {event.type}{reviewRoute(event) && ` · ${copy.qualityIteration} ${event.data.iteration}`}</span>
+                    <span>#{event.sequence} {delegation?.heading ?? event.type}{reviewRoute(event) && ` · ${copy.qualityIteration} ${event.data.iteration}`}</span>
                     <i className="timeline-track" aria-hidden="true"><i style={{ left: `${left}%`, width: `${span}%` }} /></i>
                   </button>
                 </li>;
@@ -172,6 +181,7 @@ export function Overview({ workflowId, copy, locale, run, events, observations, 
         <section className="result">
           <h3>{copy.result}</h3>
           {quality && result && run ? <QualityResults key={run.id} run={run} copy={copy} locale={locale} />
+            : planner && result && run ? <PlannerResults run={run} title={plannerTitle} copy={copy} locale={locale} events={events} select={select} />
             : launch && result && run ? <LaunchAnalysis result={result} copy={copy} locale={locale} runLocale={run.locale} />
             : typeof result?.message === "string" ? <>
             {outcome && <span className="result-tag">{copy[outcome]}</span>}

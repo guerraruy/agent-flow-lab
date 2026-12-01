@@ -4,14 +4,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-import { launchId, qualityId, scenarioPath, supportId, workspacePath, type Copy } from "../lib/catalogue";
+import { launchId, plannerId, qualityId, scenarioPath, supportId, workspacePath, type Copy } from "../lib/catalogue";
 import { getLocale, messages } from "./locale";
 
 const scenarios = [
   { title: "support", description: "supportText", pattern: "supportPattern", icon: Headphones, tone: "violet", id: supportId },
   { title: "launchTitle", description: "launchText", pattern: "launchPattern", icon: Boxes, tone: "cyan", id: launchId },
   { title: "quality", description: "qualityText", pattern: "qualityPattern", icon: Repeat2, tone: "teal", id: qualityId },
-  { title: "planner", description: "plannerText", pattern: "plannerPattern", icon: Network, tone: "amber" },
+  { title: "planner", description: "plannerText", pattern: "plannerPattern", icon: Network, tone: "amber", id: plannerId },
 ] as const;
 
 function Illustration({ copy }: { copy: Copy }) {
@@ -57,19 +57,15 @@ export default async function Home() {
           <span className="mode-lock"><LockKeyhole size={15} />{copy.live}</span>
         </div>
         <div className="scenario-grid">
-          {scenarios.map(({ title, description, pattern, icon: Icon, tone, ...availability }) => {
-            const ready = "id" in availability;
-            const body = <>
+          {scenarios.map(({ title, description, pattern, icon: Icon, tone, id }) => (
+            <Link className={`scenario-card runnable ${tone}`} key={title} href={scenarioPath(id)}>
               <div className="card-top"><span className="tile-icon"><Icon size={22} /></span>
-                <span className={ready ? "availability ready" : "availability"}>{ready ? copy.available : copy.upcoming}</span>
+                <span className="availability ready">{copy.available}</span>
               </div>
               <h3>{copy[title]}</h3><p>{copy[description]}</p>
-              <div className="card-bottom"><span>{copy[pattern]}</span>{ready && <ArrowUpRight size={17} />}</div>
-            </>;
-            return ready
-              ? <Link className={`scenario-card runnable ${tone}`} key={title} href={scenarioPath(availability.id)}>{body}</Link>
-              : <article className={`scenario-card ${tone}`} key={title}>{body}</article>;
-          })}
+              <div className="card-bottom"><span>{copy[pattern]}</span><ArrowUpRight size={17} /></div>
+            </Link>
+          ))}
         </div>
       </section>
     </main>

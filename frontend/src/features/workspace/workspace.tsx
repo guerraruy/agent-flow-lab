@@ -4,11 +4,12 @@ import { Activity, ChevronDown, ChevronUp, GitBranch, ListTree, LockKeyhole, Pla
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { launchId, qualityId, scenarioId, scenarioPath, supportId, textLabel, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
+import { launchId, plannerId, qualityId, scenarioId, scenarioPath, supportId, textLabel, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
 import { api, ApiError, running, type ApprovalDecision, type JsonObject, type Run, type Workflow } from "./api";
 import { speeds, type Speed } from "./events";
 import { LaunchInputs } from "./launch";
 import { QualityInputs, QualityProgress } from "./quality";
+import { PlannerInputs, PlannerProgress } from "./planner";
 import { Flow } from "./flow";
 import { Inspector, Overview, timeLabel, Trace } from "./inspection";
 import { observe, type Selection } from "./observations";
@@ -61,6 +62,9 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
   const supportInput = input && selectInput(input);
   const launch = id === launchId;
   const quality = id === qualityId;
+  const planner = id === plannerId;
+  const plannerTitle = planner ? workflow?.presets.find((preset) =>
+    preset.input.objective === run?.input.objective)?.label[locale] : undefined;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -179,8 +183,8 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
       <div className="workspace-heading">
         <div>
           <div className="eyebrow">{copy.catalogue}</div>
-          <h1>{workflow?.title[locale] ?? (launch ? copy.launchTitle : quality ? copy.quality : copy.support)}</h1>
-          <p>{launch ? copy.launchText : quality ? copy.qualityText : copy.supportText}</p>
+          <h1>{workflow?.title[locale] ?? (launch ? copy.launchTitle : quality ? copy.quality : planner ? copy.planner : copy.support)}</h1>
+          <p>{launch ? copy.launchText : quality ? copy.qualityText : planner ? copy.plannerText : copy.supportText}</p>
         </div>
         <div className="workspace-mode">
           <div><span className="sim-badge"><span />{copy.simulation}</span>
@@ -209,6 +213,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
                   <option value={supportId}>{copy.support}</option>
                   <option value={launchId}>{copy.launchTitle}</option>
                   <option value={qualityId}>{copy.quality}</option>
+                  <option value={plannerId}>{copy.planner}</option>
                 </select>
               </label>
               <label>{copy.preset}
@@ -222,6 +227,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
               </label>
               {workflow.id === launchId ? <LaunchInputs workflow={workflow} input={input} setInput={setInput} copy={copy} />
                 : workflow.id === qualityId ? <QualityInputs workflow={workflow} input={input} setInput={setInput} copy={copy} />
+                : workflow.id === plannerId ? <PlannerInputs workflow={workflow} input={input} setInput={setInput} copy={copy} locale={locale} />
                 : supportInput && <>
                   <label>{copy.orderId}
                     <input required value={supportInput.order_id} pattern={workflow.input_schema.properties.order_id.pattern}
@@ -300,6 +306,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
             </button>}
           </div>
           {quality && run && <QualityProgress run={run} events={currentEvents} copy={copy} locale={locale} />}
+          {planner && <PlannerProgress events={currentEvents} copy={copy} locale={locale} select={select} />}
           {error && <p role="alert" className="command-error">{error}</p>}
           {approval && <ApprovalPanel action={approval} copy={copy} locale={locale}
             busy={command !== null} decide={decide} />}
@@ -313,7 +320,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
 
         <Inspector workflowId={id} copy={copy} locale={locale} events={currentEvents} selection={selection} open={inspect}
           onToggle={() => setInspect(!inspect)} select={select} />
-        <Overview workflowId={id} copy={copy} locale={locale} run={run} events={currentEvents} observations={observations} select={select} />
+        <Overview workflowId={id} plannerTitle={plannerTitle} copy={copy} locale={locale} run={run} events={currentEvents} observations={observations} select={select} />
       </div>
     </main>
   );

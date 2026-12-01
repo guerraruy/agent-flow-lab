@@ -22,8 +22,8 @@ The specification is authoritative. The numerical defaults, library versions, ho
 | M1 — Core vertical slice (Complete) | 1.2 | Visual workspace, event-driven graph/architecture and public shell | 1.1 | Complete |
 | M2 — Internal MVP (Complete) | 2.1 | Complete Customer Support, real MCP and durable HITL | 1.2 | Complete |
 | M2 — Internal MVP (Complete) | 2.2 | Parallel Product Launch and deterministic analytics | 2.1 | Complete |
-| M3 — Workflow catalogue (In progress) | 3.1 | Quality Review evaluator-optimizer | 2.2 | Complete |
-| M3 — Workflow catalogue (In progress) | 3.2 | Intelligent Project Planner supervisor | 3.1 | Not started |
+| M3 — Workflow catalogue (Complete) | 3.1 | Quality Review evaluator-optimizer | 2.2 | Complete |
+| M3 — Workflow catalogue (Complete) | 3.2 | Intelligent Project Planner supervisor | 3.1 | Complete |
 | M4 — Restricted Live | 4.1 | Budget guard, grant policy and protected real-model adapter | 3.2 | Not started |
 | M4 — Restricted Live | 4.2 | Telegram request/approval, owner controls and visitor access UI | 4.1 | Not started |
 | M5 — Portfolio experience | 5.1 | Visual/UX completion, localization and concise public documentation | 4.2 | Not started |
