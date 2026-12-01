@@ -44,7 +44,7 @@ Run selected backend tests with `uv run --locked pytest` from `backend/`. Set `A
 
 ## Deployment configuration
 
-The planned public address is [agentflow.ruyguerra.dev](https://agentflow.ruyguerra.dev). Vercel serves Next.js, and browsers connect directly to [api.agentflow.ruyguerra.dev](https://api.agentflow.ruyguerra.dev) on Render for REST and SSE. A separate Neon PostgreSQL database stores sessions, demo data, events and native LangGraph checkpoints. The FastAPI container hosts the local MCP subprocess. Deployment, DNS and HTTPS verification are pending.
+The public Simulation workspace is at [agentflow.ruyguerra.dev](https://agentflow.ruyguerra.dev). Vercel serves Next.js, and browsers connect directly to [api.agentflow.ruyguerra.dev](https://api.agentflow.ruyguerra.dev) on Render for REST and SSE. A separate Neon PostgreSQL 18 database stores sessions, demo data, events and native LangGraph checkpoints. The FastAPI container hosts the local MCP subprocess. Live Mode is disabled.
 
 | Setting | Location and use |
 | --- | --- |
@@ -144,10 +144,12 @@ Terminal runs, events, checkpoints and fictional actions become eligible for rem
 
 The backend allows four concurrent executions globally, one active execution per session and a 20-second Simulation timeout. Model/tool calls, graph steps and event volumes are bounded. The engine marks jobs left active by a restart interrupted. Persisted approval pauses remain recoverable for the owning session. Demo data and projections are fictional, and Simulation is tuned to supported examples.
 
-The planned tiers have a USD 0 monthly base price. Published limits were checked on 2026-12-01. Hosted memory usage, cold start and workflow behavior remain to be measured.
+The deployed tiers have a USD 0 monthly base price. Published limits were checked on 2026-12-01. Hosted Simulation verified all four workflows, SSE reconnect and same-session approval and resume. Render CPU and memory metrics were unavailable in the Free workspace. Local resource-constrained production validation observed 174 MiB of memory use under a 512 MiB limit.
+
+In the hosted startup check, the browser retried a session `503` automatically and the canonical workspace was usable within seven seconds of navigation. Render was reachable before the visit, so a full spin-down and wake-up remains to be verified.
 
 - **Vercel Hobby** covers personal portfolio use and includes up to 200 projects, 50 custom domains per project and 100 GB of Fast Data Transfer. [Vercel plans](https://vercel.com/docs/plans) · [Vercel limits](https://vercel.com/docs/limits)
-- **Render Free on Hobby** has 0.1 CPU, 512 MB RAM and an ephemeral filesystem. The workspace shares 750 Free instance hours, 5 GB of outbound bandwidth and 500 Starter pipeline minutes per month, plus two included custom domains. Render lists additional domains at USD 0.25/month each. Free web services sleep after 15 minutes without inbound traffic. Render estimates roughly a minute to start again, so the first workspace request or Telegram delivery can be delayed. No synthetic traffic is scheduled. [Render Free](https://render.com/docs/free) · [Render compute](https://render.com/docs/compute-plans) · [Render pricing](https://render.com/pricing)
+- **Render Free on Hobby** has 0.1 CPU, 512 MB RAM and an ephemeral filesystem. The workspace shares 750 Free instance hours, 5 GB of outbound bandwidth and 500 Starter pipeline minutes per month, plus two included custom domains. Render lists additional domains at USD 0.25/month each. Free web services sleep after 15 minutes without inbound traffic. Render estimates roughly a minute to start again. The workspace explains the delay and retries transient startup failures for up to 90 seconds before offering a manual retry. [Render Free](https://render.com/docs/free) · [Render compute](https://render.com/docs/compute-plans) · [Render pricing](https://render.com/pricing)
 - **Neon Free** includes 100 projects, 100 compute-unit hours and 5 GB of public transfer per project per month, and 1 GB of storage per project with a 20 GB aggregate cap. Compute sleeps after five minutes idle. Active queries such as SSE event reads use compute. Exceeding compute or transfer quotas can suspend database access until the next billing period. [Neon pricing](https://neon.com/pricing)
 
 See [SPEC.md](SPEC.md) for product requirements and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for task status.
