@@ -1,0 +1,317 @@
+import asyncio
+import hashlib
+import ipaddress
+import re
+import secrets
+from collections.abc import AsyncIterator
+from time import monotonic
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import StreamingResponse
+from psycopg import Error as DatabaseError
+from psycopg_pool import PoolTimeout, TooManyRequests
+from pydantic import Field, ValidationError, WithJsonSchema
+
+from app.engine.contracts import (
+    ACTIVE_STATUSES,
+    Contract,
+    JsonObject,
+    Locale,
+    Mode,
+    Run,
+)
+from app.engine.manager import ExecutionManager, LiveUnavailable, UnknownWorkflow
+from app.engine.registry import WorkflowMetadata
+from app.persistence.executions import RunLimit
+
+router = APIRouter()
+COOKIE = "agentflow_session"
+TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
+INPUT_BYTES = 4096
+MAX_CURSOR = 2_147_483_647
+
+
+class APIError(Exception):
+    def __init__(self, status: int, code: str, reason: str | None = None) -> None:
+        self.status = status
+        self.code = code
+        self.reason = reason
+
+
+class ErrorResponse(Contract):
+    code: str
+    message: str
+    reason: str | None = None
+
+
+ERRORS: dict[str, tuple[str, str, str]] = {
+    "origin_denied": (
+        "Request origin denied.",
+        "Origine della richiesta non consentita.",
+        "Origem da solicitação não permitida.",
+    ),
+    "database_unavailable": (
+        "Execution storage is unavailable.",
+        "Archivio non disponibile.",
+        "Armazenamento indisponível.",
+    ),
+    "session_required": (
+        "Start an anonymous session.",
+        "Avvia una sessione anonima.",
+        "Inicie uma sessão anônima.",
+    ),
+    "run_not_found": (
+        "Run not found.",
+        "Esecuzione non trovata.",
+        "Execução não encontrada.",
+    ),
+    "workflow_not_found": (
+        "Workflow not found.",
+        "Flusso non trovato.",
+        "Fluxo não encontrado.",
+    ),
+    "live_unavailable": (
+        "Live Mode is unavailable.",
+        "Modalità Live non disponibile.",
+        "Modo Live indisponível.",
+    ),
+    "invalid_input": (
+        "Check the request fields.",
+        "Verifica i campi della richiesta.",
+        "Verifique os campos da solicitação.",
+    ),
+    "invalid_cursor": (
+        "Invalid event cursor.",
+        "Cursore eventi non valido.",
+        "Cursor de eventos inválido.",
+    ),
+    "body_too_large": (
+        "Request body is too large.",
+        "Richiesta troppo grande.",
+        "Corpo da solicitação muito grande.",
+    ),
+    "json_required": (
+        "Send a JSON request.",
+        "Invia una richiesta JSON.",
+        "Envie uma solicitação JSON.",
+    ),
+    "run_limit": (
+        "Execution limit reached.",
+        "Limite di esecuzione raggiunto.",
+        "Limite de execução atingido.",
+    ),
+}
+
+
+def error_response(request: Request, error: APIError) -> ErrorResponse:
+    language = request.headers.get("accept-language", "").lower()
+    index = 1 if language.startswith("it") else 2 if language.startswith("pt") else 0
+    return ErrorResponse(
+        code=error.code, message=ERRORS[error.code][index], reason=error.reason
+    )
+
+
+class CreateRun(Contract):
+    workflow_id: Annotated[str, Field(strict=True, min_length=1, max_length=50)]
+    mode: Mode = "simulation"
+    locale: Locale = "en"
+    input: Annotated[JsonObject, WithJsonSchema({"type": "object"})]
+
+
+def engine(request: Request) -> ExecutionManager:
+    manager = request.app.state.engine
+    if manager is None:
+        raise APIError(503, "database_unavailable")
+    return manager
+
+
+Engine = Annotated[ExecutionManager, Depends(engine)]
+
+
+def check_origin(request: Request) -> None:
+    origin = request.headers.get("origin")
+    if origin is not None:
+        if origin not in request.app.state.origins:
+            raise APIError(403, "origin_denied")
+    elif "sec-fetch-site" in request.headers:
+        raise APIError(403, "origin_denied")
+
+
+def fingerprint(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def network_key(request: Request) -> str:
+    try:
+        address = ipaddress.ip_address(request.client.host if request.client else "")
+    except ValueError:
+        return fingerprint("unknown")
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    prefix = 24 if address.version == 4 else 64
+    return fingerprint(str(ipaddress.ip_network((address, prefix), strict=False)))
+
+
+async def session_id(request: Request, manager: Engine) -> UUID | None:
+    token = request.cookies.get(COOKIE, "")
+    if TOKEN_PATTERN.fullmatch(token):
+        return await manager.store.session(fingerprint(token))
+    return None
+
+
+async def require_session(
+    response: Response,
+    owner: Annotated[UUID | None, Depends(session_id)],
+) -> UUID:
+    if owner is None:
+        raise APIError(401, "session_required")
+    response.headers["Cache-Control"] = "no-store"
+    return owner
+
+
+Owner = Annotated[UUID, Depends(require_session)]
+
+
+@router.post("/session", status_code=204, dependencies=[Depends(check_origin)])
+async def establish_session(
+    request: Request,
+    response: Response,
+    manager: Engine,
+    owner: Annotated[UUID | None, Depends(session_id)],
+) -> None:
+    response.headers["Cache-Control"] = "no-store"
+    if owner is None:
+        token = secrets.token_urlsafe(32)
+        await manager.store.create_session(fingerprint(token))
+        response.set_cookie(
+            COOKIE,
+            token,
+            max_age=7 * 24 * 3600,
+            httponly=True,
+            secure=request.app.state.secure_cookie,
+            samesite="lax",
+        )
+
+
+@router.get("/workflows")
+async def workflows(manager: Engine) -> list[WorkflowMetadata]:
+    return [scenario.metadata for scenario in manager.scenarios.values()]
+
+
+@router.post(
+    "/runs",
+    status_code=202,
+    dependencies=[Depends(check_origin)],
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": CreateRun.model_json_schema()},
+            },
+        }
+    },
+)
+async def create_run(request: Request, manager: Engine, owner: Owner) -> Run:
+    if (
+        request.headers.get("content-type", "").split(";")[0].strip().lower()
+        != "application/json"
+    ):
+        raise APIError(415, "json_required")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > INPUT_BYTES:
+            raise APIError(413, "body_too_large")
+        body.extend(chunk)
+    try:
+        command = CreateRun.model_validate_json(body)
+        return await manager.start(
+            owner,
+            network_key(request),
+            command.workflow_id,
+            command.mode,
+            command.locale,
+            command.input,
+        )
+    except ValidationError:
+        raise APIError(422, "invalid_input") from None
+    except LiveUnavailable:
+        raise APIError(403, "live_unavailable") from None
+    except UnknownWorkflow:
+        raise APIError(404, "workflow_not_found") from None
+    except RunLimit as error:
+        raise APIError(429, "run_limit", str(error)) from None
+
+
+@router.get("/runs")
+async def recent_runs(manager: Engine, owner: Owner) -> list[Run]:
+    return await manager.store.recent_runs(owner)
+
+
+@router.get("/runs/{run_id}")
+async def get_run(run_id: UUID, manager: Engine, owner: Owner) -> Run:
+    run = await manager.store.owned_run(owner, run_id)
+    if run is None:
+        raise APIError(404, "run_not_found")
+    return run
+
+
+@router.post("/runs/{run_id}/cancel", dependencies=[Depends(check_origin)])
+async def cancel_run(run_id: UUID, manager: Engine, owner: Owner) -> Run:
+    run = await manager.cancel(owner, run_id)
+    if run is None:
+        raise APIError(404, "run_not_found")
+    return run
+
+
+@router.get(
+    "/runs/{run_id}/events",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
+)
+async def run_events(
+    run_id: UUID,
+    manager: Engine,
+    owner: Owner,
+    after: Annotated[int, Query(ge=0, le=MAX_CURSOR)] = 0,
+    last_event_id: Annotated[str | None, Header()] = None,
+) -> StreamingResponse:
+    if last_event_id:
+        if (
+            not re.fullmatch(r"[0-9]{1,10}", last_event_id)
+            or int(last_event_id) > MAX_CURSOR
+        ):
+            raise APIError(400, "invalid_cursor")
+        after = int(last_event_id)
+    await get_run(run_id, manager, owner)
+
+    async def stream() -> AsyncIterator[str]:
+        cursor = after
+        heartbeat_at = monotonic() + 10
+        while True:
+            try:
+                run, events = await manager.store.event_page(owner, run_id, cursor)
+            except DatabaseError, PoolTimeout, TooManyRequests:
+                # The client can reconnect from its last received sequence.
+                return
+            if run is None:
+                return
+            if events:
+                for event in events:
+                    cursor = event.sequence
+                    yield f"id: {cursor}\ndata: {event.model_dump_json()}\n\n"
+                heartbeat_at = monotonic() + 10
+                continue
+            if run.status not in ACTIVE_STATUSES:
+                return
+            if monotonic() >= heartbeat_at:
+                yield ": heartbeat\n\n"
+                heartbeat_at = monotonic() + 10
+            await asyncio.sleep(0.25)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache, no-store", "X-Accel-Buffering": "no"},
+    )
