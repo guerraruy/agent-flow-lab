@@ -51,6 +51,7 @@
   "cancelling": "Annullamento richiesto",
   "starting": "Avvio in corso…",
   "connecting": "Connessione al backend…",
+  "startupHint": "Con l’hosting gratuito, l’avvio può richiedere circa un minuto.",
   "unavailable": "Il backend non è disponibile o è ancora in avvio.",
   "retry": "Riprova la connessione",
   "requestFailed": "Impossibile completare la richiesta.",

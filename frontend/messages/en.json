@@ -51,6 +51,7 @@
   "cancelling": "Cancellation requested",
   "starting": "Starting run…",
   "connecting": "Connecting to the backend…",
+  "startupHint": "Free hosting can take about a minute to start.",
   "unavailable": "The backend is unavailable or still starting.",
   "retry": "Retry connection",
   "requestFailed": "The request could not be completed.",

@@ -51,6 +51,7 @@
   "cancelling": "Cancelamento solicitado",
   "starting": "Iniciando execução…",
   "connecting": "Conectando ao backend…",
+  "startupHint": "Na hospedagem gratuita, a inicialização pode levar cerca de um minuto.",
   "unavailable": "O backend está indisponível ou ainda está iniciando.",
   "retry": "Tentar reconectar",
   "requestFailed": "Não foi possível concluir a solicitação.",

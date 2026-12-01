@@ -1,4 +1,4 @@
-import type { launchId, plannerId, qualityId, supportId, Locale } from "../../lib/catalogue";
+import type { launchId, plannerId, qualityId, supportId, Locale, WorkflowId } from "../../lib/catalogue";
 import type { JsonValue } from "../../lib/execution-event";
 
 export type RunStatus = "created" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled" | "limit_reached";
@@ -83,8 +83,15 @@ export function apiUrl(path: string) {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string | undefined, message: string, public reason?: string) {
+  readonly status: number;
+  readonly code: string | undefined;
+  readonly reason?: string;
+
+  constructor(status: number, code: string | undefined, message: string, reason?: string) {
     super(message);
+    this.status = status;
+    this.code = code;
+    this.reason = reason;
   }
 }
 
@@ -103,6 +110,59 @@ export async function api<T>(path: string, locale: Locale, options: RequestInit 
     throw new ApiError(response.status, body?.code, body?.message, body?.reason);
   }
   return response.status === 204 ? undefined as T : response.json();
+}
+
+function waitForRetry(delay: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    }, delay);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+async function retryStartup<T>(request: () => Promise<T>, signal: AbortSignal, retryable: (error: unknown) => boolean) {
+  let delay = 1000;
+  for (;;) {
+    signal.throwIfAborted();
+    try {
+      return await request();
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!retryable(error)) throw error;
+      await waitForRetry(delay, signal);
+      delay = Math.min(delay * 2, 8000);
+    }
+  }
+}
+
+function transientReadError(error: unknown) {
+  return error instanceof TypeError || (error instanceof ApiError && [502, 503, 504].includes(error.status));
+}
+
+export async function loadWorkspace(id: WorkflowId, locale: Locale, cancellation: AbortSignal) {
+  const deadline = new AbortController();
+  const timeout = setTimeout(() => deadline.abort(new DOMException("Workspace startup timed out", "TimeoutError")), 90_000);
+  const signal = AbortSignal.any([cancellation, deadline.signal]);
+  const options = { signal };
+  try {
+    const catalogue = await retryStartup(() => api<Workflow[]>("/workflows", locale, options), signal, transientReadError);
+    const scenario = catalogue.find((entry) => entry.id === id);
+    if (!scenario?.presets.length) throw new Error("Missing scenario configuration");
+    // Retry an explicit application-level failure. A transport error can leave a POST's outcome unknown.
+    await retryStartup(() => api("/session", locale, { ...options, method: "POST" }), signal,
+      (error) => error instanceof ApiError && error.status === 503 && error.code === "database_unavailable");
+    const ownRuns = await retryStartup(() => api<Run[]>(`/runs?workflow_id=${id}`, locale, options), signal, transientReadError);
+    signal.throwIfAborted();
+    return { scenario, ownRuns };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export function running(run: Run | null) {

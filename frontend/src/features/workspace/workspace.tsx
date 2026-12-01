@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { launchId, plannerId, qualityId, scenarioId, scenarioPath, supportId, textLabel, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
 import { AccessButton, denialText, LiveAccessDialog, useAccess } from "../access/live-access";
-import { api, ApiError, running, type ApprovalDecision, type JsonObject, type Run, type Workflow } from "./api";
+import { api, ApiError, loadWorkspace, running, type ApprovalDecision, type JsonObject, type Run, type Workflow } from "./api";
 import { speeds, type Speed } from "./events";
 import { LaunchInputs } from "./launch";
 import { QualityInputs, QualityProgress } from "./quality";
@@ -76,14 +76,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
 
   useEffect(() => {
     const controller = new AbortController();
-    const options = { signal: controller.signal };
-    const timeout = setTimeout(() => controller.abort("startup_timeout"), 12000);
-    async function load() {
-      const catalogue = await api<Workflow[]>("/workflows", locale, options);
-      const scenario = catalogue.find((entry) => entry.id === id);
-      if (!scenario?.presets.length) throw new Error("Missing scenario configuration");
-      await api("/session", locale, { ...options, method: "POST" });
-      const ownRuns = await api<Run[]>(`/runs?workflow_id=${id}`, locale, options);
+    void loadWorkspace(id, locale, controller.signal).then(({ scenario, ownRuns }) => {
       if (controller.signal.aborted) return;
       const pendingRun = ownRuns.find(({ status }) => status === "awaiting_approval");
       const preset = scenario.presets.find(({ input }) => input.order_id === pendingRun?.input.order_id
@@ -99,14 +92,10 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
         setRun(currentRun);
       }
       setLoading("ready");
-    }
-    void load().catch(() => {
-      if (!controller.signal.aborted || controller.signal.reason === "startup_timeout") setLoading("unavailable");
-    }).finally(() => clearTimeout(timeout));
-    return () => {
-      clearTimeout(timeout);
-      controller.abort();
-    };
+    }).catch(() => {
+      if (!controller.signal.aborted) setLoading("unavailable");
+    });
+    return () => controller.abort();
   }, [id, locale, reload]);
 
   function select(next: Selection) {
@@ -240,7 +229,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
             <Settings2 size={17} /><span>{copy.configuration}</span>{configure ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
           {configure && <div id="configuration" className="panel-body">
-            {loading === "connecting" && <p className="muted" role="status">{copy.connecting}</p>}
+            {loading === "connecting" && <p className="muted" role="status">{copy.connecting} {copy.startupHint}</p>}
             {loading === "unavailable" && <>
               <p className="muted" role="status">{copy.unavailable}</p>
               <button className="button secondary" onClick={retry}>{copy.retry}</button>

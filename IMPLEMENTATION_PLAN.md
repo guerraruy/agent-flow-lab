@@ -27,7 +27,7 @@ The specification is authoritative. The numerical defaults, library versions, ho
 | M4 — Restricted Live (Complete) | 4.1 | Budget guard, grant policy and protected real-model adapter | 3.2 | Complete |
 | M4 — Restricted Live (Complete) | 4.2 | Telegram request/approval, owner controls and visitor access UI | 4.1 | Complete |
 | M5 — Portfolio experience (Complete) | 5.1 | Visual/UX completion, localization, retention and public documentation | 4.2 | Complete |
-| M6 — Release | 6.1 | Free/authorized hosting setup, canonical domain and hosted smoke | 5.1 | PARTIAL — deployment preparation reviewed and local production smoke passed. Hosted provisioning, DNS/TLS, smoke and acceptance pending. |
+| M6 — Release | 6.1 | Free/authorized hosting setup, canonical domain and hosted smoke | 5.1 | PARTIAL — canonical deployment, four hosted Simulation runs, SSE reconnect and same-session approval passed. Hosted validation of the startup correction is pending. |
 | M6 — Release | 6.2 | Authorized representative Live validation and release closure | 6.1 | Not started |
 
 **Required scope:** 12 tasks across 7 milestones. Optional enhancements are outside this baseline and are considered only after the required release is working. Dependencies describe the intended order, not an instruction to parallelize sessions. If a task proves larger than expected, discuss a small scope adjustment with the owner; do not generate a chain of verification-only subtasks.
