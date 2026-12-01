@@ -38,6 +38,7 @@ async def support_mcp(database_url: str) -> AsyncIterator[ClientSession]:
         stdio_client(params) as (read, write),
         ClientSession(read, write) as session,
     ):
-        async with asyncio.timeout(8):
+        # A cold start also imports the MCP SDK inside the subprocess on shared CPU.
+        async with asyncio.timeout(30):
             await session.initialize()
         yield session

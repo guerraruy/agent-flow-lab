@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: agentflow-lab-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_ORIGINS
+        value: https://agentflow.ruyguerra.dev
+      - key: COOKIE_SECURE
+        value: "true"

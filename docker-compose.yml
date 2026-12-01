@@ -20,6 +20,7 @@ services:
   backend:
     build: ./backend
     init: true
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --reload"]
     environment:
       DATABASE_URL: postgresql://agentflow@db:5432/agentflow
       PGPASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and set POSTGRES_PASSWORD}
