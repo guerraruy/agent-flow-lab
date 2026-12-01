@@ -321,3 +321,77 @@ def test_support_approval_survives_restart(database: str) -> None:
             assert conn.execute(
                 "SELECT age_days FROM orders WHERE order_id = 'ORD-1003'"
             ).fetchone() == (7,)
+
+
+def test_product_launch_parallel_and_partial(database: str) -> None:
+    with (
+        serve() as url,
+        httpx2.Client(base_url=url, headers={"Origin": ORIGIN}, timeout=15) as client,
+    ):
+        assert client.post("/session").status_code == 204
+        catalogue = client.get("/workflows").json()
+        launch = next(entry for entry in catalogue if entry["id"] == "product_launch")
+        value = launch["presets"][0]["input"]
+
+        def launch_run(**edits) -> tuple[dict, list[dict]]:
+            response = client.post(
+                "/runs", json={"workflow_id": launch["id"], "input": {**value, **edits}}
+            )
+            assert response.status_code == 202, response.text
+            path = f"/runs/{response.json()['id']}"
+            with client.stream("GET", f"{path}/events") as response:
+                observed = list(events(response))
+            run = client.get(path).json()
+            assert run["status"] == "completed", run
+            return run["result"], observed
+
+        baseline, observed = launch_run()
+        branches = {"market_analysis", "financial_analysis", "risk_analysis"}
+        starts = {
+            event["node_id"]: event
+            for event in observed
+            if event["type"] == "node.started"
+        }
+        finishes = {
+            event["node_id"]: event
+            for event in observed
+            if event["type"] == "node.completed"
+        }
+        assert max(starts[key]["timestamp"] for key in branches) < min(
+            finishes[key]["timestamp"] for key in branches
+        )
+        assert (
+            max(finishes[key]["sequence"] for key in branches)
+            < (starts["aggregate_analysis"]["sequence"])
+        )
+        assert baseline["missing"] == []
+        assert baseline["recommendation"] == "go"
+        assert {"pandas", "numpy", "python_tools"} <= {
+            event["component"]
+            for event in observed
+            if event["type"] == "tool.completed"
+        }
+        assert any(event["type"] == "checkpoint.saved" for event in observed)
+
+        changed, _ = launch_run(demand_percent=50)
+        assert changed["recommendation"] == "no_go"
+        assert changed["reports"]["financial_analysis"]["facts"][
+            "year_one_net_cents"
+        ] == (-1_920_000)
+
+        partial, observed = launch_run(risk_demo="partial")
+        assert partial["recommendation"] == "insufficient"
+        assert partial["missing"] == ["risk_analysis"]
+        assert partial["reports"]["risk_analysis"] is None
+        for branch in branches - {"risk_analysis"}:
+            assert partial["reports"][branch] == baseline["reports"][branch]
+        assert sum(event["type"] == "retry.scheduled" for event in observed) == 1
+        assert [
+            event["data"]["arguments"]["attempt"]
+            for event in observed
+            if event["node_id"] == "risk_analysis" and event["type"] == "tool.started"
+        ] == [1, 2]
+        assert any(
+            event["type"] == "node.failed" and event["node_id"] == "risk_analysis"
+            for event in observed
+        )

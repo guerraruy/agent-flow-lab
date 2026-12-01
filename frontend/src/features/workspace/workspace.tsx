@@ -1,11 +1,13 @@
 "use client";
 
 import { Activity, ChevronDown, ChevronUp, GitBranch, ListTree, LockKeyhole, Play, Settings2, Square, Workflow as WorkflowIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-import type { Copy, Locale } from "../../lib/catalogue";
-import { api, ApiError, running, supportId, type ApprovalDecision, type JsonObject, type Run, type Workflow } from "./api";
+import { launchId, scenarioPath, supportId, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
+import { api, ApiError, running, type ApprovalDecision, type JsonObject, type Run, type Workflow } from "./api";
 import { speeds, type Speed } from "./events";
+import { LaunchInputs } from "./launch";
 import { Flow } from "./flow";
 import { Inspector, Overview, timeLabel, Trace } from "./inspection";
 import { observe, type Selection } from "./observations";
@@ -32,14 +34,15 @@ function selectInput(input: JsonObject) {
   };
 }
 
-export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
+export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id: WorkflowId }) {
+  const router = useRouter();
   const [workflow, setWorkflow] = useState<Workflow>();
   const [loading, setLoading] = useState<"connecting" | "ready" | "unavailable">("connecting");
   const [reload, setReload] = useState(0);
   const [runs, setRuns] = useState<Run[]>([]);
   const [visited, setVisited] = useState<Run[]>([]);
   const [run, setRun] = useState<Run | null>(null);
-  const [input, setInput] = useState<ReturnType<typeof selectInput>>();
+  const [input, setInput] = useState<JsonObject>();
   const [presetId, setPresetId] = useState("");
   const [command, setCommand] = useState<"starting" | "cancelling" | "deciding" | null>(null);
   const [error, setError] = useState("");
@@ -54,6 +57,8 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
   const observations = observe(currentEvents);
   const active = running(run);
   const approval = run?.pending_action;
+  const supportInput = input && selectInput(input);
+  const launch = id === launchId;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,18 +66,18 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
     const timeout = setTimeout(() => controller.abort("startup_timeout"), 12000);
     async function load() {
       const catalogue = await api<Workflow[]>("/workflows", locale, options);
-      const support = catalogue.find(({ id }) => id === supportId);
-      if (!support?.presets.length) throw new Error("Missing Support configuration");
+      const scenario = catalogue.find((entry) => entry.id === id);
+      if (!scenario?.presets.length) throw new Error("Missing scenario configuration");
       await api("/session", locale, { ...options, method: "POST" });
       const recent = await api<Run[]>("/runs", locale, options);
-      setWorkflow(support);
-      const ownSupport = recent.filter(({ workflow_id }) => workflow_id === support.id);
-      const pendingRun = ownSupport.find(({ status }) => status === "awaiting_approval");
-      const preset = support.presets.find(({ input }) => input.order_id === pendingRun?.input.order_id
-        && input.request_type === pendingRun?.input.request_type) ?? support.presets[0];
-      setPresetId((id) => id || preset.id);
-      setInput((value) => value ?? selectInput(pendingRun?.input ?? preset.input));
-      setRuns(ownSupport);
+      const ownRuns = recent.filter(({ workflow_id }) => workflow_id === id);
+      const pendingRun = ownRuns.find(({ status }) => status === "awaiting_approval");
+      const preset = scenario.presets.find(({ input }) => input.order_id === pendingRun?.input.order_id
+        && input.request_type === pendingRun?.input.request_type) ?? scenario.presets[0];
+      setWorkflow(scenario);
+      setPresetId((current) => current || preset.id);
+      setInput((value) => value ?? pendingRun?.input ?? preset.input);
+      setRuns(ownRuns);
       setRun((current) => current ?? pendingRun ?? null);
       setLoading("ready");
     }
@@ -83,7 +88,7 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [locale, reload]);
+  }, [id, locale, reload]);
 
   function select(next: Selection) {
     setSelection(next);
@@ -98,7 +103,7 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
     try {
       const next = await api<Run>("/runs", locale, {
         method: "POST",
-        body: JSON.stringify({ workflow_id: workflow.id, input, mode: "simulation", locale }),
+        body: JSON.stringify({ workflow_id: workflow.id, input: workflow.id === supportId ? selectInput(input) : input, mode: "simulation", locale }),
       });
       rememberCurrent();
       setSelection(null);
@@ -172,8 +177,8 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
       <div className="workspace-heading">
         <div>
           <div className="eyebrow">{copy.catalogue}</div>
-          <h1>{workflow?.title[locale] ?? copy.support}</h1>
-          <p>{copy.supportText}</p>
+          <h1>{workflow?.title[locale] ?? (launch ? copy.launchTitle : copy.support)}</h1>
+          <p>{launch ? copy.launchText : copy.supportText}</p>
         </div>
         <div className="workspace-mode">
           <div><span className="sim-badge"><span />{copy.simulation}</span>
@@ -195,51 +200,62 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
               <button className="button secondary" onClick={retry}>{copy.retry}</button>
             </>}
             {loading === "ready" && workflow && input && <form className="config-form" onSubmit={start}>
+              <label>{copy.scenarioField}
+                <select value={id} onChange={(event) => {
+                  router.push(scenarioPath(event.target.value === launchId ? launchId : supportId));
+                }}>
+                  <option value={supportId}>{copy.support}</option>
+                  <option value={launchId}>{copy.launchTitle}</option>
+                </select>
+              </label>
               <label>{copy.preset}
                 <select value={presetId} onChange={(event) => {
                   const preset = workflow.presets.find(({ id }) => id === event.target.value);
                   if (preset) {
                     setPresetId(preset.id);
-                    setInput(selectInput(preset.input));
+                    setInput(preset.input);
                   }
                 }}>{workflow.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.label[locale]}</option>)}</select>
               </label>
-              <label>{copy.orderId}
-                <input required value={input.order_id} pattern={workflow.input_schema.properties.order_id.pattern}
-                  maxLength={workflow.input_schema.properties.order_id.maxLength} aria-describedby="fixture-help"
-                  onChange={(event) => setInput({ ...input, order_id: event.target.value.toUpperCase() })} />
-                <small id="fixture-help">{copy.fixtureHelp}</small>
-              </label>
-              <label>{copy.requestType}
-                <select value={input.request_type} onChange={(event) => setInput({ ...input, request_type: event.target.value })}>
-                  {workflow.input_schema.properties.request_type.enum.map((type) =>
-                    <option key={type} value={type}>{optionLabel(type, copy)}</option>)}
-                </select>
-              </label>
-              <details className="fixture-controls">
-                <summary>{copy.demoConditions}</summary>
-                <p className="muted">{copy.demoConditionsHelp}</p>
-                <label>{copy.ageDays}
-                  <input type="number" value={input.age_days ?? ""} placeholder={copy.fixtureDefault}
-                    min={workflow.input_schema.properties.age_days.anyOf[0].minimum}
-                    max={workflow.input_schema.properties.age_days.anyOf[0].maximum}
-                    onChange={(event) => setInput({ ...input, age_days: event.target.value === "" ? null : event.target.valueAsNumber })} />
-                </label>
-                {(["shipment_status", "payment_status"] as const).map((field) => <label key={field}>
-                  {field === "shipment_status" ? copy.shipmentStatus : copy.paymentStatus}
-                  <select value={input[field] ?? ""} onChange={(event) => setInput({ ...input, [field]: event.target.value || null })}>
-                    <option value="">{copy.fixtureDefault}</option>
-                    {workflow.input_schema.properties[field].anyOf[0].enum.map((value) =>
-                      <option key={value} value={value}>{optionLabel(value === "pending" ? "shipment_pending" : value, copy)}</option>)}
-                  </select>
-                </label>)}
-                {input.request_type === "refund" && <label>{copy.damageReason}
-                  <select value={input.damage_reason} onChange={(event) => setInput({ ...input, damage_reason: event.target.value })}>
-                    {workflow.input_schema.properties.damage_reason.enum.map((value) =>
-                      <option key={value} value={value}>{optionLabel(value, copy)}</option>)}
-                  </select>
-                </label>}
-              </details>
+              {workflow.id === launchId ? <LaunchInputs workflow={workflow} input={input} setInput={setInput} copy={copy} />
+                : supportInput && <>
+                  <label>{copy.orderId}
+                    <input required value={supportInput.order_id} pattern={workflow.input_schema.properties.order_id.pattern}
+                      maxLength={workflow.input_schema.properties.order_id.maxLength} aria-describedby="fixture-help"
+                      onChange={(event) => setInput({ ...supportInput, order_id: event.target.value.toUpperCase() })} />
+                    <small id="fixture-help">{copy.fixtureHelp}</small>
+                  </label>
+                  <label>{copy.requestType}
+                    <select value={supportInput.request_type} onChange={(event) => setInput({ ...supportInput, request_type: event.target.value })}>
+                      {workflow.input_schema.properties.request_type.enum.map((type) =>
+                        <option key={type} value={type}>{optionLabel(type, copy)}</option>)}
+                    </select>
+                  </label>
+                  <details className="fixture-controls">
+                    <summary>{copy.demoConditions}</summary>
+                    <p className="muted">{copy.demoConditionsHelp}</p>
+                    <label>{copy.ageDays}
+                      <input type="number" value={supportInput.age_days ?? ""} placeholder={copy.fixtureDefault}
+                        min={workflow.input_schema.properties.age_days.anyOf[0].minimum}
+                        max={workflow.input_schema.properties.age_days.anyOf[0].maximum}
+                        onChange={(event) => setInput({ ...supportInput, age_days: event.target.value === "" ? null : event.target.valueAsNumber })} />
+                    </label>
+                    {(["shipment_status", "payment_status"] as const).map((field) => <label key={field}>
+                      {field === "shipment_status" ? copy.shipmentStatus : copy.paymentStatus}
+                      <select value={supportInput[field] ?? ""} onChange={(event) => setInput({ ...supportInput, [field]: event.target.value || null })}>
+                        <option value="">{copy.fixtureDefault}</option>
+                        {workflow.input_schema.properties[field].anyOf[0].enum.map((value) =>
+                          <option key={value} value={value}>{optionLabel(value === "pending" ? "shipment_pending" : value, copy)}</option>)}
+                      </select>
+                    </label>)}
+                    {supportInput.request_type === "refund" && <label>{copy.damageReason}
+                      <select value={supportInput.damage_reason} onChange={(event) => setInput({ ...supportInput, damage_reason: event.target.value })}>
+                        {workflow.input_schema.properties.damage_reason.enum.map((value) =>
+                          <option key={value} value={value}>{optionLabel(value, copy)}</option>)}
+                      </select>
+                    </label>}
+                  </details>
+              </>}
               <button className="button primary run-button" disabled={active || command !== null}>
                 <Play size={16} fill="currentColor" />{command === "starting" ? copy.starting : copy.run}
               </button>
@@ -290,9 +306,9 @@ export function Workspace({ copy, locale }: { copy: Copy; locale: Locale }) {
             </> : <div className="empty-trace" role="status">{loading === "unavailable" ? copy.unavailable : copy.connecting}</div>}
         </section>
 
-        <Inspector copy={copy} locale={locale} events={currentEvents} selection={selection} open={inspect}
+        <Inspector workflowId={id} copy={copy} locale={locale} events={currentEvents} selection={selection} open={inspect}
           onToggle={() => setInspect(!inspect)} select={select} />
-        <Overview copy={copy} locale={locale} run={run} events={currentEvents} observations={observations} select={select} />
+        <Overview workflowId={id} copy={copy} locale={locale} run={run} events={currentEvents} observations={observations} select={select} />
       </div>
     </main>
   );

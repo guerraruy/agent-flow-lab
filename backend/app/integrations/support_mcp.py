@@ -5,7 +5,7 @@ import os
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -36,9 +36,7 @@ async def support_mcp(database_url: str) -> AsyncIterator[ClientSession]:
     )
     async with (
         stdio_client(params) as (read, write),
-        ClientSession(
-            read, write, read_timeout_seconds=timedelta(seconds=7)
-        ) as session,
+        ClientSession(read, write) as session,
     ):
         async with asyncio.timeout(8):
             await session.initialize()

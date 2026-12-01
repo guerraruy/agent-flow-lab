@@ -12,7 +12,8 @@ export type ExecutionEventType =
   | "node.interrupted"
   | "state.updated"
   | "route.selected"
-  | "checkpoint.saved";
+  | "checkpoint.saved"
+  | "retry.scheduled";
 
 export interface ExecutionEvent {
   run_id: string;
@@ -20,7 +21,7 @@ export interface ExecutionEvent {
   timestamp: string;
   type: ExecutionEventType;
   mode: "simulation";
-  component: "fastapi" | "langgraph" | "simulation_model" | "python_tools" | "mcp_client" | "mcp_server" | "postgresql";
+  component: "fastapi" | "langgraph" | "simulation_model" | "python_tools" | "pandas" | "numpy" | "mcp_client" | "mcp_server" | "postgresql";
   status: "running" | "awaiting_approval" | "completed" | "failed" | "cancelled" | "limit_reached" | null;
   node_id: string | null;
   operation_id: string | null;

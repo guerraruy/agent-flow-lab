@@ -20,8 +20,8 @@ The specification is authoritative. The numerical defaults, library versions, ho
 | M0 — Foundation (Complete) | 0.1 | Runnable monorepo and local setup | — | Complete |
 | M1 — Core vertical slice (Complete) | 1.1 | Engine, persistence, sessions, REST/SSE and initial Support graph | 0.1 | Complete |
 | M1 — Core vertical slice (Complete) | 1.2 | Visual workspace, event-driven graph/architecture and public shell | 1.1 | Complete |
-| M2 — Internal MVP (In progress) | 2.1 | Complete Customer Support, real MCP and durable HITL | 1.2 | Complete |
-| M2 — Internal MVP (In progress) | 2.2 | Parallel Product Launch and deterministic analytics | 2.1 | Not started |
+| M2 — Internal MVP (Complete) | 2.1 | Complete Customer Support, real MCP and durable HITL | 1.2 | Complete |
+| M2 — Internal MVP (Complete) | 2.2 | Parallel Product Launch and deterministic analytics | 2.1 | Complete |
 | M3 — Workflow catalogue | 3.1 | Quality Review evaluator-optimizer | 2.2 | Not started |
 | M3 — Workflow catalogue | 3.2 | Intelligent Project Planner supervisor | 3.1 | Not started |
 | M4 — Restricted Live | 4.1 | Budget guard, grant policy and protected real-model adapter | 3.2 | Not started |

@@ -1,0 +1,26 @@
+{
+  "language_learning": {
+    "variable_cost_eur": 4,
+    "segments": [
+      {"benchmark_eur": 12, "demand": [1100, 1300, 1600, 1900]},
+      {"benchmark_eur": 15, "demand": [700, 800, 900, 1100]},
+      {"benchmark_eur": 18, "demand": [400, 500, 600, 700]}
+    ]
+  },
+  "productivity": {
+    "variable_cost_eur": 3,
+    "segments": [
+      {"benchmark_eur": 8, "demand": [1600, 1800, 1900, 2000]},
+      {"benchmark_eur": 10, "demand": [800, 900, 950, 1000]},
+      {"benchmark_eur": 12, "demand": [600, 700, 750, 800]}
+    ]
+  },
+  "small_business": {
+    "variable_cost_eur": 13,
+    "segments": [
+      {"benchmark_eur": 35, "demand": [420, 510, 620, 740]},
+      {"benchmark_eur": 45, "demand": [250, 300, 360, 440]},
+      {"benchmark_eur": 55, "demand": [140, 180, 230, 280]}
+    ]
+  }
+}

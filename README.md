@@ -1,6 +1,6 @@
 # AgentFlow Lab
 
-AgentFlow Lab is a portfolio project for running and inspecting agentic AI workflows. The FastAPI service runs a Customer Support simulation in LangGraph with deterministic model responses, real MCP tools and fictional PostgreSQL data. Live Mode is disabled, and startup requires no OpenAI or Telegram credentials.
+AgentFlow Lab is a portfolio project for running and inspecting agentic AI workflows. The FastAPI service runs two LangGraph simulations. Customer Support uses real MCP tools and fictional PostgreSQL data. Product Launch Analyzer runs parallel specialists over bundled fictional market data and deterministic forecasts. Live Mode is disabled, and startup requires no OpenAI or Telegram credentials.
 
 ## Start locally
 
@@ -16,6 +16,7 @@ cp .env.example .env
 |---|---|
 | Home | http://localhost:3000 |
 | Customer Support workspace | http://localhost:3000/workspace |
+| Product Launch workspace | http://localhost:3000/workspace?scenario=product_launch |
 | FastAPI readiness | http://localhost:8000/health |
 | PostgreSQL | 127.0.0.1:5432 |
 
@@ -24,6 +25,8 @@ Change the host ports in `.env` if needed. The scripts bind all three services t
 Try delivery tracking, a damaged item refund, a duplicate payment, an order cancellation before dispatch, or a missing shipment in Free Simulation. In **Demo conditions**, set the damaged order's age to 31 days to see the fictional 30-day return policy refuse the refund. The unedited damaged item preset pauses for approval. Reload the page or restart the backend to reopen that run in the same browser session and approve or reject it.
 
 One local MCP SDK subprocess exposes `get_order`, `get_shipment` and `get_payment_status` over stdio. It reads shared fictional fixtures from PostgreSQL; edits apply only to the current run. Python checks policy and calculates in integer euro cents. Only an approved proposal can create a fictional ledger entry, at most one per run.
+
+In Product Launch Analyzer, choose a language-learning platform, team productivity app or small-business SaaS. Edit the monthly price, demand, initial investment or recurring costs. Pandas aggregates the quarterly forecasts and NumPy varies demand by ±20% around the chosen case. Under **Demonstrate recovery**, choose **Both attempts fail** to see a missing risk report alongside the preserved market and financial findings. All projections are fictional.
 
 Switch between Workflow View, Live Architecture and Trace to follow the same persisted observations. Playback speed changes how the browser presents the events. Execution timestamps, measured durations and approval state come from the backend.
 

@@ -19,6 +19,7 @@ from app.engine.observation import ObservedPostgresSaver
 from app.integrations.support_mcp import support_mcp
 from app.persistence.executions import ExecutionStore
 from app.workflows.customer_support import SUPPORT
+from app.workflows.product_launch.graph import PRODUCT_LAUNCH
 
 
 @asynccontextmanager
@@ -50,7 +51,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         store = ExecutionStore(pool)
         await store.recover_orphans()
         async with support_mcp(url) as mcp:
-            app.state.engine = ExecutionManager(store, saver, (SUPPORT,), mcp)
+            app.state.engine = ExecutionManager(
+                store, saver, (SUPPORT, PRODUCT_LAUNCH), mcp
+            )
             try:
                 yield
             finally:

@@ -4,10 +4,10 @@ import {
   BaseEdge, Controls, MarkerType, Position, ReactFlow, ReactFlowProvider,
   getSmoothStepPath, useReactFlow, type Edge, type EdgeProps, type FitViewOptions, type Node, type NodeProps,
 } from "@xyflow/react";
-import { Braces, Cable, Calculator, CodeXml, Cpu, Database, GitBranch, Hand, Monitor, Package, Plug, Receipt, Route, Send, Server, ShieldCheck, Truck, Workflow as WorkflowIcon } from "lucide-react";
+import { Braces, Cable, Calculator, CodeXml, Cpu, Database, GitBranch, GitMerge, Grid2X2, Hand, Monitor, Package, Plug, Receipt, Route, Send, Server, ShieldCheck, Table2, Truck, Workflow as WorkflowIcon } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { source, type Copy } from "../../lib/catalogue";
+import { launchId, source, type Copy, type WorkflowId } from "../../lib/catalogue";
 import type { ExecutionEvent } from "../../lib/execution-event";
 import type { Workflow } from "./api";
 import { componentLink, type Observations, type Selection } from "./observations";
@@ -23,6 +23,12 @@ const workflowNodes = {
   await_approval: { icon: Hand, detail: "await_approvalHelp", x: 225, y: 224, tone: "amber" },
   record_action: { icon: Database, detail: "record_actionHelp", x: 450, y: 224, tone: "teal" },
   respond: { icon: Send, detail: "respondHelp", x: 0, y: 224, tone: "cyan" },
+  validate_brief: { icon: ShieldCheck, detail: "validate_briefHelp", x: 0, y: 116, tone: "cyan" },
+  market_analysis: { icon: Table2, detail: "market_analysisHelp", x: 225, y: 0, tone: "violet" },
+  financial_analysis: { icon: Calculator, detail: "financial_analysisHelp", x: 225, y: 116, tone: "violet" },
+  risk_analysis: { icon: ShieldCheck, detail: "risk_analysisHelp", x: 225, y: 232, tone: "violet" },
+  aggregate_analysis: { icon: GitMerge, detail: "aggregate_analysisHelp", x: 450, y: 116, tone: "teal" },
+  recommend_launch: { icon: Send, detail: "recommend_launchHelp", x: 450, y: 232, tone: "cyan" },
 } as const;
 
 const architectureNodes = {
@@ -33,6 +39,8 @@ const architectureNodes = {
   python_tools: { name: "python_tools", detail: "python_toolsHelp", tech: "Python", icon: CodeXml, x: 223, y: 118, tone: "teal", file: "backend/app/workflows/support_policy.py" },
   mcp_client: { name: "mcp_client", detail: "mcp_clientHelp", tech: "tools/call", icon: Plug, x: 446, y: 118, tone: "mcp", file: "backend/app/integrations/support_mcp.py" },
   mcp_server: { name: "mcp_server", detail: "mcp_serverHelp", tech: "JSON-RPC · stdio", icon: Cable, x: 690, y: 118, tone: "mcp", file: "backend/app/integrations/support_mcp_server.py" },
+  pandas: { name: "Pandas", detail: "pandasHelp", tech: "DataFrame", icon: Table2, x: 223, y: 118, tone: "teal", file: "backend/app/workflows/product_launch/analytics.py" },
+  numpy: { name: "NumPy", detail: "numpyHelp", tech: "ndarray", icon: Grid2X2, x: 690, y: 118, tone: "teal", file: "backend/app/workflows/product_launch/analytics.py" },
   postgresql: { name: "PostgreSQL", detail: "postgresqlHelp", tech: "Psycopg / checkpoints", icon: Database, x: 446, y: 236, tone: "teal", file: "backend/app/engine/observation.py" },
 } as const;
 
@@ -44,6 +52,7 @@ type DiagramNode = Node<{
   state: string;
   stateLabel: string;
   pulse: number | undefined;
+  retried: boolean;
 }, "lab">;
 
 type DiagramEdge = Edge<{ active: boolean; seen: boolean; reverse: boolean; pulse: number | undefined; mcp: boolean; offset: number }, "signal">;
@@ -57,6 +66,7 @@ function LabNode({ data }: NodeProps<DiagramNode>) {
       <span className="lab-node-icon"><Icon size={20} /></span>
       <span className="lab-node-title">{data.label}<small>{data.subtitle}</small></span>
       <span className="lab-node-state"><i className="state-dot" />{data.stateLabel}</span>
+      {data.retried && <span className="lab-node-retry" aria-hidden="true">↻</span>}
     </div>
   );
 }
@@ -97,11 +107,14 @@ const mobileWorkflow: Record<string, [number, number]> = {
   lookup_shipment: [0, 103], lookup_payment: [0, 206], validate_policy: [230, 206],
   propose_action: [230, 309], await_approval: [230, 412], record_action: [0, 412],
   respond: [0, 515],
+  validate_brief: [0, 104], market_analysis: [230, 0], financial_analysis: [230, 104],
+  risk_analysis: [230, 208], aggregate_analysis: [0, 315], recommend_launch: [230, 315],
 };
 const mobileArchitecture: Record<string, [number, number]> = {
   browser: [0, 0], fastapi: [230, 0], langgraph: [230, 115],
   simulation_model: [0, 115], python_tools: [0, 230], postgresql: [0, 345],
   mcp_client: [230, 230], mcp_server: [230, 345],
+  pandas: [230, 230], numpy: [230, 345],
 };
 function subscribeMobile(callback: () => void) {
   const media = window.matchMedia(mobileQuery);
@@ -109,15 +122,19 @@ function subscribeMobile(callback: () => void) {
   return () => media.removeEventListener("change", callback);
 }
 
-export function selectionDetails(selection: Selection, copy: Copy) {
+export function selectionDetails(selection: Selection, copy: Copy, workflowId: WorkflowId) {
+  const launch = workflowId === launchId;
+  const launchFile = "backend/app/workflows/product_launch/graph.py";
   if (selection.kind === "node" && Object.hasOwn(workflowNodes, selection.id)) {
     const id = selection.id as keyof typeof workflowNodes;
-    return { label: copy[id], detail: copy[workflowNodes[id].detail], url: `${source}/backend/app/workflows/customer_support.py` };
+    return { label: copy[id], detail: copy[workflowNodes[id].detail], url: `${source}/${launch ? launchFile : "backend/app/workflows/customer_support.py"}` };
   }
   if (selection.kind === "component" && Object.hasOwn(architectureNodes, selection.id)) {
     const entry = architectureNodes[selection.id as keyof typeof architectureNodes];
     const label = entry.name in copy ? copy[entry.name as keyof Copy] : entry.name;
-    return { label, detail: copy[entry.detail], url: `${source}/${entry.file}` };
+    const file = launch && selection.id === "python_tools" ? "backend/app/workflows/product_launch/analytics.py" : entry.file;
+    const detail = launch && selection.id === "python_tools" ? copy.launchPythonHelp : copy[entry.detail];
+    return { label, detail, url: `${source}/${file}` };
   }
   return null;
 }
@@ -133,10 +150,13 @@ function edge(id: string, from: string, to: string, handles: [Position, Position
 }
 
 function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs: Observations, events: ExecutionEvent[], copy: Copy, selection: Selection | null) {
-  const nodes: DiagramNode[] = (architecture ? Object.keys(architectureNodes) : workflow.nodes).map((id, index) => {
+  const launch = workflow.id === launchId;
+  const components = Object.keys(architectureNodes).filter((id) =>
+    launch ? !id.startsWith("mcp_") : id !== "pandas" && id !== "numpy");
+  const nodes: DiagramNode[] = (architecture ? components : workflow.nodes).map((id, index) => {
     const spec = architecture ? architectureNodes[id as keyof typeof architectureNodes] : workflowNodes[id as keyof typeof workflowNodes];
     const kind = architecture ? "component" : "node";
-    const details = selectionDetails({ kind, id }, copy);
+    const details = selectionDetails({ kind, id }, copy, workflow.id);
     const latest = id === "browser" ? events.at(-1) : obs.latest.get(id);
     const pulse = obs.recent.findLast((event) => architecture ? id === "browser" || event.component === id : event.node_id === id)?.sequence;
     const observed = [...obs.open].some((operation) => {
@@ -146,17 +166,20 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
     const status = observed ? "running"
       : latest?.status === "running" ? obs.end?.status ?? "running"
       : latest?.status ?? (!architecture && obs.end?.status === "completed" ? "skipped" : "pending");
+    const desktop = launch && architecture && id === "python_tools" ? [446, 118] : [spec?.x ?? index * 210, spec?.y ?? 0];
     const [x, y] = (mobile ? (architecture ? mobileArchitecture : mobileWorkflow)[id] : undefined)
-      ?? [spec?.x ?? index * 210, spec?.y ?? 0];
+      ?? desktop;
+    const retried = launch && events.some((event) => event.type === "retry.scheduled"
+      && (architecture ? event.component === id : event.node_id === id));
     return {
       id, type: "lab", position: { x, y },
       width, height, handles,
       selected: selection?.kind === kind && selection.id === id,
       ariaRole: "button",
       domAttributes: { "aria-pressed": selection?.kind === kind && selection.id === id },
-      ariaLabel: `${details?.label ?? id} · ${copy[status]}`,
+      ariaLabel: `${details?.label ?? id} · ${copy[status]}${retried ? ` · ${copy.retries}` : ""}`,
       data: { label: details?.label ?? id, subtitle: spec && "tech" in spec ? spec.tech : id,
-        icon: spec?.icon ?? WorkflowIcon, tone: spec?.tone ?? "violet", state: status, stateLabel: copy[status], pulse },
+        icon: spec?.icon ?? WorkflowIcon, tone: spec?.tone ?? "violet", state: status, stateLabel: copy[status], pulse, retried },
     };
   });
 
@@ -165,14 +188,17 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
       ["fastapi", "browser", Position.Left, Position.Right],
       ["fastapi", "langgraph", mobile ? Position.Bottom : Position.Right, mobile ? Position.Top : Position.Left],
       ["langgraph", "simulation_model", mobile ? Position.Left : Position.Right, mobile ? Position.Right : Position.Left],
-      ["langgraph", "python_tools", Position.Bottom, Position.Top],
+      ["langgraph", "python_tools", Position.Bottom, mobile && launch ? Position.Right : Position.Top],
+      ["langgraph", "pandas", Position.Bottom, Position.Top],
+      ["langgraph", "numpy", mobile ? Position.Right : Position.Bottom, mobile ? Position.Right : Position.Top],
       ["langgraph", "mcp_client", Position.Bottom, Position.Top],
       ["mcp_client", "mcp_server", mobile ? Position.Bottom : Position.Right, mobile ? Position.Top : Position.Left],
       ["mcp_server", "postgresql", mobile ? Position.Left : Position.Bottom, Position.Right],
       ["python_tools", "postgresql", Position.Bottom, mobile ? Position.Top : Position.Left],
       ["langgraph", "postgresql", Position.Right, Position.Bottom],
     ];
-    return { nodes, edges: connections.map(([from, to, start, end]) => {
+    return { nodes, edges: connections.filter(([from, to]) => components.includes(from) && components.includes(to)
+      && !(launch && from === "python_tools" && to === "postgresql")).map(([from, to, start, end]) => {
       const matches = (event: ExecutionEvent) => {
         if (to === "browser") return true; // Each received frame came from the actual SSE connection.
         const pair = componentLink(event, obs.starts);
@@ -200,6 +226,14 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
       handles = from.x < to.x ? [Position.Right, Position.Top] : [Position.Bottom, Position.Right];
     }
     let offset = 14;
+    if (launch) {
+      if (source === "validate_brief") handles = [Position.Right, Position.Left];
+      else if (target === "aggregate_analysis") handles = mobile
+        ? [Position.Bottom, Position.Right] : [Position.Right, Position.Left];
+      const active = events.some(chosen) && nodes.some((node) =>
+        node.id === target && node.data.state === "running");
+      return edge(`${source}-${target}`, source, target, handles, obs.recent.findLast(chosen), events.some(chosen), active);
+    }
     if (target === "respond") {
       if (source === "classify") {
         handles = [Position.Left, Position.Left];

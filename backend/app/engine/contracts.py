@@ -52,12 +52,15 @@ EventType = Literal[
     "mcp.tool.failed",
     "mcp.tool.cancelled",
     "checkpoint.saved",
+    "retry.scheduled",
 ]
 Component = Literal[
     "fastapi",
     "langgraph",
     "simulation_model",
     "python_tools",
+    "pandas",
+    "numpy",
     "mcp_client",
     "mcp_server",
     "postgresql",

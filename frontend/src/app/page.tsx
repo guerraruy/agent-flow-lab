@@ -4,12 +4,12 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-import { workspacePath, type Copy } from "../lib/catalogue";
+import { launchId, scenarioPath, supportId, workspacePath, type Copy } from "../lib/catalogue";
 import { getLocale, messages } from "./locale";
 
 const scenarios = [
-  { title: "support", description: "supportText", pattern: "supportPattern", icon: Headphones, tone: "violet", ready: true },
-  { title: "launchTitle", description: "launchText", pattern: "launchPattern", icon: Boxes, tone: "cyan" },
+  { title: "support", description: "supportText", pattern: "supportPattern", icon: Headphones, tone: "violet", id: supportId },
+  { title: "launchTitle", description: "launchText", pattern: "launchPattern", icon: Boxes, tone: "cyan", id: launchId },
   { title: "quality", description: "qualityText", pattern: "qualityPattern", icon: Repeat2, tone: "teal" },
   { title: "planner", description: "plannerText", pattern: "plannerPattern", icon: Network, tone: "amber" },
 ] as const;
@@ -58,7 +58,7 @@ export default async function Home() {
         </div>
         <div className="scenario-grid">
           {scenarios.map(({ title, description, pattern, icon: Icon, tone, ...availability }) => {
-            const ready = "ready" in availability;
+            const ready = "id" in availability;
             const body = <>
               <div className="card-top"><span className="tile-icon"><Icon size={22} /></span>
                 <span className={ready ? "availability ready" : "availability"}>{ready ? copy.available : copy.upcoming}</span>
@@ -67,7 +67,7 @@ export default async function Home() {
               <div className="card-bottom"><span>{copy[pattern]}</span>{ready && <ArrowUpRight size={17} />}</div>
             </>;
             return ready
-              ? <Link className={`scenario-card runnable ${tone}`} key={title} href={workspacePath}>{body}</Link>
+              ? <Link className={`scenario-card runnable ${tone}`} key={title} href={scenarioPath(availability.id)}>{body}</Link>
               : <article className={`scenario-card ${tone}`} key={title}>{body}</article>;
           })}
         </div>

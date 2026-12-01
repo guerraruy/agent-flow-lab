@@ -1,3 +1,4 @@
+import asyncio
 from typing import Literal, NotRequired, TypedDict
 from uuid import uuid4
 
@@ -176,7 +177,8 @@ async def read_record[T: Contract](
 
     async def call() -> T | None:
         async def exchange() -> T | None:
-            response = await context.mcp.call_tool(tool, arguments)
+            async with asyncio.timeout(7):
+                response = await context.mcp.call_tool(tool, arguments)
             if response.isError:
                 raise RuntimeError("Retailer MCP lookup failed")
             result = LookupResult.model_validate(response.structuredContent)

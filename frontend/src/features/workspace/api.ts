@@ -1,4 +1,4 @@
-import type { Locale } from "../../lib/catalogue";
+import type { launchId, supportId, Locale } from "../../lib/catalogue";
 import type { JsonValue } from "../../lib/execution-event";
 
 export type RunStatus = "created" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled" | "limit_reached";
@@ -31,12 +31,15 @@ export interface Run {
   revision: number;
 }
 
-export interface Workflow {
-  id: string;
+interface WorkflowMetadata {
   title: Record<Locale, string>;
   nodes: string[];
   edges: { source: string; target: string }[];
   presets: { id: string; label: Record<Locale, string>; input: JsonObject }[];
+}
+
+interface SupportWorkflow extends WorkflowMetadata {
+  id: typeof supportId;
   input_schema: { properties: {
     order_id: { pattern: string; maxLength: number };
     request_type: { enum: string[] };
@@ -47,7 +50,14 @@ export interface Workflow {
   } };
 }
 
-export const supportId = "customer_support";
+export const launchFields = ["price_eur", "demand_percent", "investment_eur", "monthly_cost_eur"] as const;
+
+export interface LaunchWorkflow extends WorkflowMetadata {
+  id: typeof launchId;
+  input_schema: { properties: Record<(typeof launchFields)[number], { minimum: number; maximum: number }> };
+}
+
+export type Workflow = SupportWorkflow | LaunchWorkflow;
 
 export function apiUrl(path: string) {
   const configured = process.env.NEXT_PUBLIC_API_URL;
