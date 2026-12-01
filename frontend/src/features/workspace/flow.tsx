@@ -99,7 +99,7 @@ function SignalEdge(props: EdgeProps<DiagramEdge>) {
   const path = delegation
     ? `M ${sourceX},${sourceY} Q ${(sourceX + targetX) / 2 - 27 * dy / distance},${(sourceY + targetY) / 2 + 27 * dx / distance} ${targetX},${targetY}`
     : step;
-  const tone = mcp ? " mcp-signal" : label ? " feedback-signal" : delegation ? ` planner-${delegation}-signal` : "";
+  const tone = mcp ? " mcp-signal" : label && props.source === "evaluate_specification" ? " feedback-signal" : delegation ? ` planner-${delegation}-signal` : "";
   return (
     <>
       <BaseEdge id={props.id} path={path} markerEnd={props.markerEnd}
@@ -158,7 +158,9 @@ export function selectionDetails(selection: Selection, copy: Copy, workflowId: W
   }
   if (selection.kind === "node" && Object.hasOwn(workflowNodes, selection.id)) {
     const id = selection.id as keyof typeof workflowNodes;
-    return { label: copy[id], detail: copy[workflowNodes[id].detail], url: `${source}/${workflowFile}` };
+    const file = id === "validate_policy" || id === "propose_action"
+      ? "backend/app/workflows/support_policy.py" : workflowFile;
+    return { label: copy[id], detail: copy[workflowNodes[id].detail], url: `${source}/${file}` };
   }
   if (selection.kind === "component" && Object.hasOwn(architectureNodes, selection.id)) {
     const entry = architectureNodes[selection.id as keyof typeof architectureNodes];
@@ -186,7 +188,7 @@ function edge(id: string, from: string, to: string, handles: [Position, Position
   };
 }
 
-function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs: Observations, events: ExecutionEvent[], copy: Copy, selection: Selection | null) {
+function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs: Observations, events: ExecutionEvent[], copy: Copy, selection: Selection | null, mode: "simulation" | "live") {
   const launch = workflow.id === launchId;
   const quality = workflow.id === qualityId;
   const planner = workflow.id === plannerId;
@@ -195,7 +197,7 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
     ? events.findLast((event) => plannerRequest(event)
       || (event.type === "route.selected" && event.data.target === "finish_plan"))
     : undefined;
-  const live = events[0]?.mode === "live";
+  const live = (events[0]?.mode ?? mode) === "live";
   const components = Object.keys(architectureNodes).filter((id) =>
     (live ? id !== "simulation_model" : id !== "openai") && !(nonMcp && id.startsWith("mcp_")) && (launch || (id !== "pandas" && id !== "numpy")));
   const nodes: DiagramNode[] = (architecture ? components : workflow.nodes).map((id, index) => {
@@ -224,6 +226,8 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
     return {
       id, type: "lab", position: { x, y },
       width, height,
+      // Preserve React Flow's measured port bounds when event data changes.
+      measured: { width, height },
       selected: selection?.kind === kind && selection.id === id,
       ariaRole: "button",
       domAttributes: { "aria-pressed": selection?.kind === kind && selection.id === id },
@@ -315,7 +319,10 @@ function diagram(workflow: Workflow, architecture: boolean, mobile: boolean, obs
         handles = [Position.Bottom, Position.Top];
       }
     }
-    return edge(`${source}-${target}`, source, target, handles, obs.recent.findLast(chosen), events.some(chosen), false, offset);
+    const label = source === "await_approval"
+      ? target === "record_action" ? copy.approve : copy.reject
+      : source === "validate_policy" && target === "propose_action" ? copy.eligiblePath : undefined;
+    return edge(`${source}-${target}`, source, target, handles, obs.recent.findLast(chosen), events.some(chosen), false, offset, label);
   }) };
 
 }
@@ -324,17 +331,18 @@ type FlowProps = {
   copy: Copy;
   workflow: Workflow;
   architecture: boolean;
+  mode: "simulation" | "live";
   observations: Observations;
   events: ExecutionEvent[];
   selection: Selection | null;
   select: (selection: Selection) => void;
 };
 
-function Canvas({ copy, workflow, architecture, observations, events, selection, select }: FlowProps) {
+function Canvas({ copy, workflow, architecture, observations, events, selection, select, mode }: FlowProps) {
   const { fitView } = useReactFlow();
   const canvas = useRef<HTMLDivElement>(null);
   const mobile = useSyncExternalStore(subscribeMobile, () => window.matchMedia(mobileQuery).matches, () => false);
-  const { nodes, edges } = diagram(workflow, architecture, mobile, observations, events, copy, selection);
+  const { nodes, edges } = diagram(workflow, architecture, mobile, observations, events, copy, selection, mode);
   const fitOptions: FitViewOptions = mobile ? mobileFit : desktopFit;
   useEffect(() => {
     if (!canvas.current) return;

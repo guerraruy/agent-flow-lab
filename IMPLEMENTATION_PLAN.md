@@ -26,7 +26,7 @@ The specification is authoritative. The numerical defaults, library versions, ho
 | M3 — Workflow catalogue (Complete) | 3.2 | Intelligent Project Planner supervisor | 3.1 | Complete |
 | M4 — Restricted Live (Complete) | 4.1 | Budget guard, grant policy and protected real-model adapter | 3.2 | Complete |
 | M4 — Restricted Live (Complete) | 4.2 | Telegram request/approval, owner controls and visitor access UI | 4.1 | Complete |
-| M5 — Portfolio experience | 5.1 | Visual/UX completion, localization and concise public documentation | 4.2 | Not started |
+| M5 — Portfolio experience (Complete) | 5.1 | Visual/UX completion, localization, retention and public documentation | 4.2 | Complete |
 | M6 — Release | 6.1 | Free/authorized hosting setup, canonical domain and hosted smoke | 5.1 | Not started |
 | M6 — Release | 6.2 | Authorized representative Live validation and release closure | 6.1 | Not started |
 
@@ -172,7 +172,7 @@ Each acceptance list below describes observable behavior, not a separate exhaust
 
 **Objective:** make the required four-scenario application attractive, intuitive and ready to show recruiters.
 
-**Scope:** finish SPEC §2: distinctive animated homepage and cards, ready-to-run presets, coherent result panels, actual per-scenario architecture diagrams and contextual explanations/source links, responsive workspace, visible mode/limits and usable timeline/inspector. Complete EN/IT/PT-BR across public pages, presets, validation/status/results and simulation output, keeping technical IDs English. Verify locale captured per run; changing locale does not regenerate outputs. Complete light/dark/system themes, reduced motion and keyboard basics. Finish Architecture/About/Privacy pages and recent-run reopen experience. Implement bounded retention/cleanup (including checkpoints and access-request data) per SPEC §6.3, preserving accounting and active runs. Set sensible retention and resource defaults; document them. Complete English README with setup, real versus simulated behavior, technical patterns, architecture, access flow, deployment configuration and known limits.
+**Scope:** finish SPEC §2: distinctive animated homepage and cards, ready-to-run presets, coherent result panels, actual per-scenario architecture diagrams and contextual explanations/source links, responsive workspace, visible mode/limits and usable timeline/inspector. Complete EN/IT/PT-BR across public pages, presets, validation/status/results and simulation output, keeping technical IDs English. Verify locale captured per run; changing locale does not regenerate outputs. Complete light/dark/system themes, the responsive SVG flag selector (SPEC §2.3), reduced motion and keyboard basics. Finish Architecture/About/Privacy pages and recent-run reopen experience. Implement bounded retention/cleanup (including checkpoints and access-request data) per SPEC §6.3, preserving accounting and active runs. Set sensible retention and resource defaults; document them. Complete English README with setup, real versus simulated behavior, technical patterns, architecture, access flow, deployment configuration and known limits.
 
 **Acceptance:** all four workflows start easily without registration, with editable examples and meaningful results; both visual perspectives and Inspector/Trace display actual events; all three languages and two themes work consistently; mobile layout and approval controls remain usable; recent own runs can reopen; retention does not destroy active runs or restore spend/permissions. No placeholder links or misleading labels. Required scope is complete locally.
 
@@ -191,6 +191,10 @@ Each acceptance list below describes observable behavior, not a separate exhaust
 **Acceptance:** canonical public URL loads; hosted Simulation can execute the four scenarios with real events/persistence; SSE reconnect and same-session HITL work in a representative hosted run; Telegram notification/decision works if credentials and explicit permission are provided; no secrets are exposed; no paid API calls and no unapproved paid plans. If DNS/credentials/quota/hosting access are unavailable, leave the affected portion explicitly pending rather than claiming release readiness.
 
 **Focused validation:** one brief hosted walkthrough across four scenarios, with one representative reconnect and one real Telegram approval/rejection flow where authorized; simple resource observation and health check. Reuse previous results for unaffected features.
+
+**Deployment checklist**
+
+- [ ] Verify the repository and contextual GitHub source links in a signed-out browser. The repository returned HTTP 404 without sign-in during Task 5.1 review.
 
 **Deliverable:** hosted Simulation release candidate, deployment configuration and actual URLs; concise handoff for any owner actions. Do not substitute screenshots or local tests for missing hosted evidence.
 

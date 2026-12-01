@@ -62,6 +62,8 @@ Graphs support selection, pan, zoom and fit-to-view. Distinguish pending, runnin
 
 English (`en`), Italian (`it`) and Brazilian Portuguese (`pt-BR`) are required. English is default. Translate public pages, controls, scenarios, presets, validation/error messages, explanatory text and human-facing results. Format dates, numbers and currencies appropriately. Technical identifiers, events, tool names, raw JSON and source code remain in English. A run captures its requested output locale; changing interface language does not regenerate previous AI outputs or incur API charges. Simulated responses use localized templates or structured data; Live prompts request output in the selected language. No paid translation service.
 
+The header language selector uses lightweight SVG flags of the United Kingdom (English), Italy (Italian) and Brazil (Brazilian Portuguese). When the header has room, all three appear in a horizontal row with single-click switching, a subtle border and background on the active choice, and native-language labels and tooltips. On compact headers, show the selected flag with a dropdown indicator. The dropdown lists all three flags with native language names and marks the active choice. Keep flag sizes consistent and inactive flags recognizable. Support keyboard navigation and accessible selection states in both themes.
+
 Offer Light, Dark and System theme options. Default first-time visitors to Dark regardless of their operating system preference. System follows the operating system preference when selected. Persist the visitor’s explicit theme choice and language locally without an account. Apply the saved or default theme before the first paint. Use consistent themes across graphs, charts and inspection panels.
 
 ### 2.4 Workspace
@@ -305,7 +307,9 @@ Use ordinary PostgreSQL through `DATABASE_URL`, independently of the hosting pro
 
 These are logical entities; combine tables if simpler without compromising isolation or budget consistency. Product datasets can remain bundled CSV/JSON. No pgvector or Supabase-specific auth/storage/realtime dependencies.
 
-Proposed visitor run/event retention: seven days. Expire old runs and related checkpoints and simulated data safely; do not delete data belonging to active runs or unresolved budget reservations. Keep personal request data only as long as needed for access administration (define a short retention period before release). Keep nonidentifying usage records as needed for the monthly ledger. Ensure cleanup does not reset a budget or restore a revoked authorization. Explain that messages sent to Telegram are subject to its own retention controls. Avoid collecting data not required for this feature.
+Retain terminal visitor runs for seven days after completion or termination. Remove related events, LangGraph checkpoint data and fictional actions together. Preserve queued and running executions and any approval whose session can still resume it. An abandoned approval is eligible once its session expires and the run is at least seven days old. Preserve runs with unresolved reservations or pending provider attempts. Remove unused expired sessions after a one-day grace period. Delete access request records, including submitted identity details, seven days after submission once the review window is closed. Telegram messages follow Telegram’s retention controls.
+
+Run cleanup at backend startup and opportunistically when establishing a visitor session, at most once per hour during normal operation. Limit each pass to 200 runs, 200 requests and 200 sessions. Keep financial ledgers, grants and required grant session references independently so visitor cleanup cannot reverse costs, restore consumed allowances or undo revocations.
 
 ## 7. Live access via Telegram
 

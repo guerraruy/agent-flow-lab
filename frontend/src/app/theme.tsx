@@ -23,6 +23,7 @@ export function ThemeSelect({ labels }: { labels: ThemeLabels }) {
     <label className="theme">
       {labels.theme}
       <select
+        aria-label={labels.theme}
         value={(mounted ? theme : undefined) ?? defaultTheme}
         disabled={!mounted}
         onChange={(event) => setTheme(event.target.value)}

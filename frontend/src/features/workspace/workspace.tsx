@@ -1,8 +1,8 @@
 "use client";
 
-import { Activity, ChevronDown, ChevronUp, GitBranch, ListTree, Play, Settings2, Square, Workflow as WorkflowIcon } from "lucide-react";
+import { Activity, ArrowDown, ChevronDown, ChevronUp, GitBranch, ListTree, Play, Settings2, Square, Workflow as WorkflowIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { launchId, plannerId, qualityId, scenarioId, scenarioPath, supportId, textLabel, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
 import { AccessButton, denialText, LiveAccessDialog, useAccess } from "../access/live-access";
@@ -12,7 +12,7 @@ import { LaunchInputs } from "./launch";
 import { QualityInputs, QualityProgress } from "./quality";
 import { PlannerInputs, PlannerProgress } from "./planner";
 import { Flow } from "./flow";
-import { Inspector, Overview, timeLabel, Trace } from "./inspection";
+import { Inspector, Overview, Trace } from "./inspection";
 import { observe, type Selection } from "./observations";
 import { ApprovalPanel } from "./support";
 import { useExecution } from "./use-execution";
@@ -49,9 +49,11 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
   const [runs, setRuns] = useState<Run[]>([]);
   const [visited, setVisited] = useState<Run[]>([]);
   const [run, setRun] = useState<Run | null>(null);
+  const loadedRun = useRef(false);
+  const [historyCursor, setHistoryCursor] = useState(0);
   const [input, setInput] = useState<JsonObject>();
   const [presetId, setPresetId] = useState("");
-  const [command, setCommand] = useState<"starting" | "cancelling" | "deciding" | null>(null);
+  const [command, setCommand] = useState<"starting" | "cancelling" | "deciding" | "opening" | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<(typeof views)[number]["id"]>("workflow");
   const [speed, setSpeed] = useState<Speed>("normal");
@@ -59,7 +61,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
   const [configure, setConfigure] = useState(true);
   const [inspect, setInspect] = useState(true);
 
-  const { events, behind, stream, reduced } = useExecution(run?.id, setRun, speed);
+  const { events, behind, stream, reduced } = useExecution(run?.id, setRun, speed, historyCursor);
   const currentEvents = events[0]?.run_id === run?.id ? events : [];
   const observations = observe(currentEvents);
   const active = running(run);
@@ -68,6 +70,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
   const launch = id === launchId;
   const quality = id === qualityId;
   const planner = id === plannerId;
+  const limitHint = textLabel(copy, run?.reason ?? "");
   const plannerTitle = planner ? workflow?.presets.find((preset) =>
     preset.input.objective === run?.input.objective)?.label[locale] : undefined;
 
@@ -80,8 +83,8 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
       const scenario = catalogue.find((entry) => entry.id === id);
       if (!scenario?.presets.length) throw new Error("Missing scenario configuration");
       await api("/session", locale, { ...options, method: "POST" });
-      const recent = await api<Run[]>("/runs", locale, options);
-      const ownRuns = recent.filter(({ workflow_id }) => workflow_id === id);
+      const ownRuns = await api<Run[]>(`/runs?workflow_id=${id}`, locale, options);
+      if (controller.signal.aborted) return;
       const pendingRun = ownRuns.find(({ status }) => status === "awaiting_approval");
       const preset = scenario.presets.find(({ input }) => input.order_id === pendingRun?.input.order_id
         && input.request_type === pendingRun?.input.request_type) ?? scenario.presets[0];
@@ -89,7 +92,12 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
       setPresetId((current) => current || preset.id);
       setInput((value) => value ?? pendingRun?.input ?? preset.input);
       setRuns(ownRuns);
-      setRun((current) => current ?? pendingRun ?? null);
+      const currentRun = ownRuns.find(running) ?? pendingRun ?? null;
+      if (!loadedRun.current) {
+        loadedRun.current = true;
+        setHistoryCursor(currentRun?.revision ?? 0);
+        setRun(currentRun);
+      }
       setLoading("ready");
     }
     void load().catch(() => {
@@ -118,10 +126,11 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
       });
       rememberCurrent();
       setSelection(null);
+      setHistoryCursor(0);
       setRun(next);
     } catch (error) {
       setError(error instanceof ApiError
-        ? denialText(copy, error.reason) || error.message || copy.requestFailed
+        ? denialText(copy, error.reason) || textLabel(copy, error.reason ?? "") || error.message || copy.requestFailed
         : copy.requestFailed);
     } finally {
       if (mode === "live") access.refresh();
@@ -155,7 +164,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
       setRun((previous) => previous?.id === updated.id && previous.revision <= updated.revision ? updated : previous);
     } catch (error) {
       setError(error instanceof ApiError
-        ? denialText(copy, error.reason) || error.message || copy.requestFailed
+        ? denialText(copy, error.reason) || textLabel(copy, error.reason ?? "") || error.message || copy.requestFailed
         : copy.requestFailed);
     } finally {
       if (run.mode === "live") access.refresh();
@@ -166,18 +175,32 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
   // Keep the loaded history intact and replace snapshots as newer run status arrives.
   const history = [...(run ? [run] : []), ...visited, ...runs]
     .filter((entry, index, entries) => entries.findIndex(({ id }) => id === entry.id) === index)
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 8);
+    .sort((a, b) => Number(!!b.pending_action) - Number(!!a.pending_action)
+      || Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 8);
 
   function rememberCurrent() {
     if (run) setVisited((previous) => [run, ...previous.filter(({ id }) => id !== run.id)].slice(0, 8));
   }
 
-  function switchRun(next: Run) {
+  async function switchRun(next: Run) {
     if (run?.id === next.id || active || command) return;
-    rememberCurrent();
+    setCommand("opening");
     setError("");
-    setSelection(null);
-    setRun(next);
+    try {
+      const current = await api<Run>(`/runs/${next.id}`, locale, { signal: AbortSignal.timeout(10000) });
+      rememberCurrent();
+      setSelection(null);
+      setHistoryCursor(current.revision);
+      setRun(current);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        setRuns((entries) => entries.filter(({ id }) => id !== next.id));
+        setVisited((entries) => entries.filter(({ id }) => id !== next.id));
+      }
+      setError(error instanceof ApiError ? error.message : copy.requestFailed);
+    } finally {
+      setCommand(null);
+    }
   }
 
   const status = run ? copy[run.status] : copy.waiting;
@@ -222,7 +245,13 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
               <p className="muted" role="status">{copy.unavailable}</p>
               <button className="button secondary" onClick={retry}>{copy.retry}</button>
             </>}
-            {loading === "ready" && workflow && input && <form className="config-form" onSubmit={start}>
+            {loading === "ready" && workflow && input && <form className="config-form" onSubmit={start}
+              onInvalid={(event) => {
+                if (event.target instanceof HTMLInputElement) event.target.setCustomValidity(copy.checkInputs);
+              }}
+              onInput={(event) => {
+                if (event.target instanceof HTMLInputElement) event.target.setCustomValidity("");
+              }}>
               <label>{copy.scenarioField}
                 <select value={id} onChange={(event) => {
                   router.push(scenarioPath(scenarioId(event.target.value)));
@@ -237,10 +266,14 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
                 <select value={presetId} onChange={(event) => {
                   const preset = workflow.presets.find(({ id }) => id === event.target.value);
                   if (preset) {
+                    for (const field of event.currentTarget.form?.querySelectorAll("input") ?? []) {
+                      field.setCustomValidity("");
+                    }
                     setPresetId(preset.id);
                     setInput(preset.input);
                   }
                 }}>{workflow.presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.label[locale]}</option>)}</select>
+                <small>{copy.presetHelp}</small>
               </label>
               {workflow.id === launchId ? <LaunchInputs workflow={workflow} input={input} setInput={setInput} copy={copy} />
                 : workflow.id === qualityId ? <QualityInputs workflow={workflow} input={input} setInput={setInput} copy={copy} />
@@ -303,7 +336,9 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
                 {history.map((item) => <li key={item.id}>
                   <button disabled={active || command !== null} aria-pressed={run?.id === item.id} onClick={() => switchRun(item)}>
                     <span>{item.id.slice(0, 8)}</span><small>{copy[item.status]}</small>
-                    <time dateTime={item.created_at}>{timeLabel(item.created_at, locale)}</time>
+                    <time dateTime={item.created_at}>{new Intl.DateTimeFormat(locale, {
+                      dateStyle: "short", timeStyle: "short",
+                    }).format(new Date(item.created_at))}</time>
                   </button>
                 </li>)}
               </ul>}
@@ -332,20 +367,27 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
               </span>
             </>}
             {run && streamText && <span role="status" className="muted stream-label"><Activity size={13} />{streamText}</span>}
+            {run?.result && observations.end && <a className="result-jump" href="#run-result">
+              {copy.result}<ArrowDown size={13} aria-hidden="true" />
+            </a>}
             {(active || approval) && <button className="button cancel-button" onClick={cancel} disabled={run?.cancel_requested || command !== null}>
               <Square size={13} />{run?.cancel_requested || command === "cancelling" ? copy.cancelling : copy.cancel}
             </button>}
           </div>
           {quality && run && <QualityProgress run={run} events={currentEvents} copy={copy} locale={locale} />}
           {planner && <PlannerProgress events={currentEvents} copy={copy} locale={locale} select={select} />}
+          {limitHint && <p className="command-error">{limitHint}</p>}
           {error && <p role="alert" className="command-error">{error}</p>}
           {approval && <ApprovalPanel action={approval} copy={copy} locale={locale}
             busy={command !== null} decide={decide} />}
           {view === "trace" ? <Trace copy={copy} locale={locale} events={currentEvents} selection={selection} select={select} />
             : workflow ? <>
               <Flow key={view} workflow={workflow} architecture={view === "liveArchitecture"} copy={copy}
-                events={currentEvents} observations={observations} selection={selection} select={select} />
-              <p className="stage-caption">{copy.topologyHelp}</p>
+                events={currentEvents} observations={observations} mode={run?.mode ?? mode} selection={selection} select={select} />
+              <div className="stage-caption">
+                <p>{view === "liveArchitecture" ? copy.architectureLegend : copy.topologyHelp}</p>
+                <span className="stage-key"><i aria-hidden="true" />{copy.observedPath}</span>
+              </div>
             </> : <div className="empty-trace" role="status">{loading === "unavailable" ? copy.unavailable : copy.connecting}</div>}
         </section>
 

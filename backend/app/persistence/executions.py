@@ -1,12 +1,14 @@
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
+from time import monotonic
 from uuid import UUID, uuid4
 
-from psycopg import AsyncConnection
+from psycopg import AsyncConnection, Error
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
-from psycopg_pool import AsyncConnectionPool
+from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
 
 from app.engine.contracts import (
     ACTIVE_STATUSES,
@@ -23,7 +25,7 @@ from app.engine.contracts import (
     RunStatus,
 )
 from app.engine.live_policy import Price, ScenarioPolicy
-from app.persistence import budget
+from app.persistence import budget, retention
 
 RUN_COLUMNS = """
     r.id, r.workflow_id, r.mode, r.locale, r.status, r.input, r.result, r.reason,
@@ -41,6 +43,18 @@ class ApprovalConflict(Exception):
 class ExecutionStore:
     def __init__(self, pool: AsyncConnectionPool[AsyncConnection[DictRow]]) -> None:
         self.pool = pool
+        self._next_prune = 0.0
+
+    async def maintain_retention(self) -> None:
+        now = monotonic()
+        if now < self._next_prune:
+            return
+        self._next_prune = now + retention.INTERVAL_SECONDS
+        try:
+            async with self.pool.connection() as conn:
+                await retention.prune(conn)
+        except Error, PoolTimeout, TooManyRequests:
+            logging.getLogger(__name__).exception("Visitor data cleanup failed")
 
     async def session(self, token_hash: str) -> UUID | None:
         async with self.pool.connection() as conn:
@@ -165,16 +179,23 @@ class ExecutionStore:
             ),
         )
 
-    async def recent_runs(self, owner: UUID) -> list[Run]:
+    async def recent_runs(
+        self, owner: UUID, workflow_id: str | None = None
+    ) -> list[Run]:
         async with self.pool.connection() as conn:
             rows = await conn.execute(
                 f"""
                 SELECT {RUN_COLUMNS} FROM workflow_runs r
                 JOIN visitor_sessions s ON s.id = r.session_id
                 WHERE s.id = %s AND s.expires_at > now()
-                ORDER BY r.created_at DESC, r.id DESC LIMIT 20
+                  AND (%s::text IS NULL OR r.workflow_id = %s)
+                ORDER BY
+                    CASE WHEN %s::text IS NOT NULL AND
+                        r.status IN ('awaiting_approval', 'created', 'running')
+                        THEN 0 ELSE 1 END,
+                    r.created_at DESC, r.id DESC LIMIT 20
                 """,
-                (owner,),
+                (owner, workflow_id, workflow_id, workflow_id),
             )
             return [Run.model_validate(row) async for row in rows]
 

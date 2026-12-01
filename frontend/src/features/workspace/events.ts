@@ -12,14 +12,14 @@ export const emptyStore: EventStore = { events: [], visible: 0 };
 
 type Action =
   | { type: "reset" }
-  | { type: "receive"; event: ExecutionEvent }
+  | { type: "receive"; event: ExecutionEvent; historical?: boolean }
   | { type: "advance"; to: number };
 
 export function eventReducer(state: EventStore, action: Action): EventStore {
   switch (action.type) {
     case "reset": return emptyStore;
     case "receive": return appendEvent(state.events, action.event)
-      ? { ...state, events: [...state.events, action.event] } : state;
+      ? { events: [...state.events, action.event], visible: action.historical ? action.event.sequence : state.visible } : state;
     case "advance": return { ...state, visible: Math.max(state.visible, Math.min(action.to, state.events.length)) };
   }
 }

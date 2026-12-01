@@ -209,7 +209,13 @@ export function LiveAccessDialog({ access, copy, locale, workflow }: {
           : <button className="button secondary" type="button" disabled={access.busy}
             onClick={() => void access.send(copy.requestFailed)}>{copy.accessRetry}</button>}
       </>}
-      {status?.can_request && <form className="access-form" onSubmit={submit}>
+      {status?.can_request && <form className="access-form" onSubmit={submit}
+        onInvalid={(event) => {
+          if (event.target instanceof HTMLInputElement) event.target.setCustomValidity(copy.checkInputs);
+        }}
+        onInput={(event) => {
+          if (event.target instanceof HTMLInputElement) event.target.setCustomValidity("");
+        }}>
         <dl className="access-proposal" aria-label={copy.accessProposed}>
           <div><dt>{copy.accessValidity}</dt><dd>{new Intl.NumberFormat(locale, {
             style: "unit", unit: "hour", unitDisplay: "short",

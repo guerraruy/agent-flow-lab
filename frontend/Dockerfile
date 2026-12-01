@@ -7,6 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 COPY tsconfig.json eslint.config.mjs postcss.config.mjs ./
+COPY public/ public/
 COPY messages/ messages/
 COPY src/ src/
 

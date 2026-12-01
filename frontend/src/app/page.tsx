@@ -61,9 +61,7 @@ export default async function Home() {
         <div className="scenario-grid">
           {scenarios.map(({ title, description, pattern, icon: Icon, tone, id }) => (
             <Link className={`scenario-card runnable ${tone}`} key={title} href={scenarioPath(id)}>
-              <div className="card-top"><span className="tile-icon"><Icon size={22} /></span>
-                <span className="availability ready">{copy.available}</span>
-              </div>
+              <span className="tile-icon"><Icon size={22} /></span>
               <h3>{copy[title]}</h3><p>{copy[description]}</p>
               <div className="card-bottom"><span>{copy[pattern]}</span><ArrowUpRight size={17} /></div>
             </Link>

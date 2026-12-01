@@ -220,6 +220,7 @@ async def establish_session(
     owner: Annotated[UUID | None, Depends(session_id)],
 ) -> None:
     response.headers["Cache-Control"] = "no-store"
+    await manager.store.maintain_retention()
     if owner is None:
         token = secrets.token_urlsafe(32)
         await manager.store.create_session(fingerprint(token))
@@ -287,8 +288,12 @@ async def read_json(request: Request, *, limit: int = INPUT_BYTES) -> bytearray:
 
 
 @router.get("/runs")
-async def recent_runs(manager: Engine, owner: Owner) -> list[Run]:
-    return await manager.store.recent_runs(owner)
+async def recent_runs(
+    manager: Engine,
+    owner: Owner,
+    workflow_id: Annotated[str | None, Query(max_length=50)] = None,
+) -> list[Run]:
+    return await manager.store.recent_runs(owner, workflow_id)
 
 
 @router.get("/runs/{run_id}")

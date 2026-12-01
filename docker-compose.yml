@@ -53,6 +53,7 @@ services:
     volumes:
       - ./frontend/src:/app/src:ro
       - ./frontend/messages:/app/messages:ro
+      - ./frontend/public:/app/public:ro
     healthcheck:
       test:
         - CMD

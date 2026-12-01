@@ -5,6 +5,8 @@
 !tsconfig.json
 !eslint.config.mjs
 !postcss.config.mjs
+!public/
+!public/**
 !messages/
 !messages/*.json
 !src/

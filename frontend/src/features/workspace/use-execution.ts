@@ -13,7 +13,7 @@ function subscribe(callback: () => void) {
   return () => media.removeEventListener("change", callback);
 }
 
-export function useExecution(runId: string | undefined, setRun: Dispatch<SetStateAction<Run | null>>, speed: Speed) {
+export function useExecution(runId: string | undefined, setRun: Dispatch<SetStateAction<Run | null>>, speed: Speed, historyCursor: number) {
   const [store, dispatch] = useReducer(eventReducer, emptyStore);
   const [connectionState, setConnectionState] = useState<{ runId: string; state: StreamState }>();
   const reduced = useSyncExternalStore(subscribe, () => window.matchMedia(reducedQuery).matches, () => false);
@@ -78,7 +78,7 @@ export function useExecution(runId: string | undefined, setRun: Dispatch<SetStat
           if (event.sequence !== cursor + 1) throw new Error("Missing execution event");
           cursor = event.sequence;
           failures = 0;
-          dispatch({ type: "receive", event });
+          dispatch({ type: "receive", event, historical: event.sequence <= historyCursor });
           if (event.type === "workflow.interrupted" || event.type === "workflow.resumed") {
             void refresh().catch((error) => {
               connection.close();
@@ -113,7 +113,7 @@ export function useExecution(runId: string | undefined, setRun: Dispatch<SetStat
       source?.close();
       clearTimeout(timer);
     };
-  }, [runId, setRun]);
+  }, [runId, setRun, historyCursor]);
 
   useEffect(() => {
     if (visible >= events.length) return;

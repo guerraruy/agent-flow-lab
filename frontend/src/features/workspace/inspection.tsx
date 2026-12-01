@@ -1,6 +1,6 @@
 import { ArrowUpRight, ChevronDown, ChevronUp, ListTree, ScanLine } from "lucide-react";
 
-import { launchId, plannerId, qualityId, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
+import { languageNames, launchId, plannerId, qualityId, source, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
 import type { ExecutionEvent } from "../../lib/execution-event";
 import type { Run } from "./api";
 import { selectionDetails } from "./flow";
@@ -24,8 +24,19 @@ export function Inspector({ workflowId, copy, locale, events, selection, open, o
   workflowId: WorkflowId; copy: Copy; locale: Locale; events: ExecutionEvent[]; selection: Selection | null;
   open: boolean; onToggle: () => void; select: (selection: Selection) => void;
 }) {
-  const details = selection && selectionDetails(selection, copy, workflowId);
   const selectedEvent = selection?.kind === "event" ? events.find((event) => event.sequence === selection.sequence) : undefined;
+  const context = selection && selectionDetails(selection, copy, workflowId);
+  const eventContext = selectedEvent && selectionDetails(
+    selectedEvent.node_id && selectedEvent.component === "langgraph"
+      ? { kind: "node", id: selectedEvent.node_id }
+      : { kind: "component", id: selectedEvent.component },
+    copy, workflowId,
+  );
+  const details = selectedEvent?.type === "checkpoint.saved"
+    ? { label: copy.checkpoints, detail: copy.checkpointHelp, url: `${source}/backend/app/engine/observation.py` }
+    : selectedEvent?.type === "workflow.interrupted" || selectedEvent?.type === "workflow.resumed"
+      ? { label: copy.whyApproval, detail: copy.await_approvalHelp, url: `${source}/backend/app/persistence/executions.py` }
+      : context ?? eventContext;
   const matching = events.filter((event) => {
     if (!selection) return false;
     switch (selection.kind) {
@@ -188,8 +199,13 @@ export function Overview({ workflowId, plannerTitle, copy, locale, run, events, 
             </ol>
           </> : <p className="muted">{copy.noEvents}</p>}
         </section>
-        <section className="result">
-          <h3>{copy.result}</h3>
+        <section className="result" id="run-result" tabIndex={-1}>
+          <div className="result-heading">
+            <h3>{copy.result}</h3>
+            {result && run && <span className="result-locale" title={copy.outputLanguage} lang={run.locale}>
+              {languageNames[run.locale]}
+            </span>}
+          </div>
           {quality && result && run ? <QualityResults key={run.id} run={run} copy={copy} locale={locale} />
             : planner && result && run ? <PlannerResults run={run} title={plannerTitle} copy={copy} locale={locale} events={events} select={select} />
             : launch && result && run ? <LaunchAnalysis result={result} copy={copy} locale={locale} runLocale={run.locale} />

@@ -1,10 +1,10 @@
 import { Aperture, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 
-import { setLocale } from "../app/actions";
-import { languages } from "../app/locale";
 import { ThemeSelect } from "../app/theme";
 import { repository, type Copy, type Locale } from "../lib/catalogue";
+
+import { LanguageSelect } from "./language-select";
 
 export function Header({ copy, locale }: { copy: Copy; locale: Locale }) {
   return (
@@ -17,14 +17,7 @@ export function Header({ copy, locale }: { copy: Copy; locale: Locale }) {
           <Link href="/about">{copy.about}</Link>
         </nav>
         <div className="preferences">
-          <form action={setLocale} className="language" aria-label={copy.language}>
-            {Object.entries(languages).map(([code, name]) => (
-              <button key={code} name="locale" value={code} lang={code} title={name}
-                aria-label={name} aria-pressed={locale === code}>
-                {code === "pt-BR" ? "PT" : code.toUpperCase()}
-              </button>
-            ))}
-          </form>
+          <LanguageSelect locale={locale} label={copy.language} />
           <ThemeSelect labels={copy} />
         </div>
       </div>

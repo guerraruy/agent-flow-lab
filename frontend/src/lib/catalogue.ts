@@ -6,7 +6,8 @@ export function textLabel(copy: Copy, key: string) {
   return typeof value === "string" ? value : undefined;
 }
 
-export type Locale = "en" | "it" | "pt-BR";
+export const languageNames = { en: "English", it: "Italiano", "pt-BR": "Português (Brasil)" } as const;
+export type Locale = keyof typeof languageNames;
 
 export const workspacePath = "/workspace";
 export const supportId = "customer_support";

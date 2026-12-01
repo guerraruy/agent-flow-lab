@@ -1,82 +1,69 @@
 # AgentFlow Lab
 
-AgentFlow Lab is a portfolio project for running and inspecting agentic AI workflows. The FastAPI service runs four LangGraph simulations. Customer Support uses real MCP tools and fictional PostgreSQL data. Product Launch Analyzer runs parallel specialists over bundled fictional market data and deterministic forecasts. Quality Review revises a feature specification using structured evaluator feedback. Intelligent Project Planner delegates scope, resource and scheduling decisions to three specialists and validates feasibility in Python. Live Mode is disabled, and startup requires no OpenAI or Telegram credentials.
+AgentFlow Lab is an interactive engineering portfolio. Open a ready-to-run example, adjust its inputs, and follow the decisions, tools and persisted state behind the result. The interface supports English, Italian and Brazilian Portuguese, with Dark, Light and System themes.
 
-## Start locally
+| Workflow | Agentic pattern | Try it |
+| --- | --- | --- |
+| Customer Support | Model-selected tools, conditional routing and persistent human approval | Start with **Damaged item refund**. Approve or reject the fictional proposal, or change the order age to 31 days to see the eligibility path. |
+| Product Launch Analyzer | Parallel specialists, deterministic analytics and state reduction | Change pricing or demand. Select **Both attempts fail** under recovery to see how the workflow handles missing risk analysis. |
+| Quality Review Agent | Evaluator–optimizer with structured feedback and bounded revision | Set the quality threshold to 100 and allow one iteration to inspect a run that stops without acceptance. |
+| Intelligent Project Planner | State-dependent supervisor delegation and deterministic feasibility checks | Try **Internal dashboard** for iterative delegation. Tighten the budget or deadline to see which constraints become infeasible. |
 
-Install Docker with the Compose plugin (`docker compose`), then run from the repository root:
+## Run and inspect
+
+**Free Simulation** runs real LangGraph graphs, Python tools, MCP and PostgreSQL persistence with deterministic, input-dependent model responses. It requires no account, provider key or Telegram configuration. **Live Mode** uses the same graphs with the OpenAI Responses API adapter, subject to owner approval and server-side financial checks. Live is disabled by default.
+
+**Workflow View** highlights observed graph transitions, concurrent specialists, revision loops and approval pauses. **Live Architecture View** follows the components that participated in the selected execution. **Trace**, **Execution Inspector** and the timeline use the same persisted Server-Sent Events. Playback speed changes presentation. The backend’s timestamps, durations and approval state remain authoritative. Recent runs can be reopened in the same browser session. Each run captures its output language when it starts.
+
+## Architecture
+
+Next.js, React, TypeScript and React Flow render the workspace. A single FastAPI worker manages REST commands and SSE. LangGraph runs the typed graphs. PostgreSQL, Psycopg and Alembic handle sessions, execution events and financial persistence. Pandas aggregates fictional product data and NumPy calculates demand sensitivity.
+
+Customer Support uses one local MCP SDK subprocess over stdio. Its read tools query fictional orders, shipments and payments. Python enforces policy and computes amounts in integer euro cents. A LangGraph checkpoint preserves an immutable approval proposal across reloads or backend restarts. Approving can record one idempotent fictional action. The project performs no real commerce operations.
+
+## Local setup
+
+Install Docker with Compose. From the repository root:
 
 ```sh
 cp .env.example .env
-# Set POSTGRES_PASSWORD in .env to a development-only value.
+# Set POSTGRES_PASSWORD to a local development password.
 ./scripts/start-local.sh
 ```
 
-| Service | Default address |
-|---|---|
-| Home | http://localhost:3000 |
-| Customer Support workspace | http://localhost:3000/workspace |
-| Product Launch workspace | http://localhost:3000/workspace?scenario=product_launch |
-| Quality Review workspace | http://localhost:3000/workspace?scenario=quality_review |
-| Intelligent Project Planner workspace | http://localhost:3000/workspace?scenario=project_planner |
-| FastAPI readiness | http://localhost:8000/health |
-| PostgreSQL | 127.0.0.1:5432 |
+Open [the homepage](http://localhost:3000). The API readiness endpoint is at [localhost:8000/health](http://localhost:8000/health), with the REST reference at [localhost:8000/docs](http://localhost:8000/docs). PostgreSQL listens on loopback port 5432. Change host ports in `.env` if needed. Compose runs Alembic before FastAPI starts. LangGraph initializes its own checkpoint tables.
 
-Change the host ports in `.env` if needed. The scripts bind all three services to loopback. Compose applies the Alembic migrations before starting FastAPI. LangGraph initializes its own checkpoint tables at startup. The readiness endpoint runs a PostgreSQL query and returns HTTP 503 if the database cannot be reached.
-
-Try delivery tracking, a damaged item refund, a duplicate payment, an order cancellation before dispatch, or a missing shipment in Free Simulation. In **Demo conditions**, set the damaged order's age to 31 days to see the fictional 30-day return policy refuse the refund. The unedited damaged item preset pauses for approval. Reload the page or restart the backend to reopen that run in the same browser session and approve or reject it.
-
-One local MCP SDK subprocess exposes `get_order`, `get_shipment` and `get_payment_status` over stdio. It reads shared fictional fixtures from PostgreSQL; edits apply only to the current run. Python checks policy and calculates in integer euro cents. Only an approved proposal can create a fictional ledger entry, at most one per run.
-
-In Product Launch Analyzer, choose a language-learning platform, team productivity app or small-business SaaS. Edit the monthly price, demand, initial investment or recurring costs. Pandas aggregates the quarterly forecasts and NumPy varies demand by ±20% around the chosen case. Under **Demonstrate recovery**, choose **Both attempts fail** to see a missing risk report alongside the preserved market and financial findings. All projections are fictional.
-
-In Quality Review, choose password reset, order cancellation or notification preferences. Edit the feature goal, toggle an additional requirement or change the score threshold and iteration limit. The evaluator scores each draft against five rubric criteria and returns actionable issues to the generator. Inspect the scores and compare versions side by side. Set the threshold to 100 and the iteration limit to 1 to see a draft stop without acceptance.
-
-In Intelligent Project Planner, choose an e-commerce launch, language-learning app or internal dashboard. Edit the objective, budget, working-day deadline and team size. Try the dashboard preset to see the supervisor revise tooling and scope in response to cost checks. Set a budget of €500, a three-day deadline and a one-person team to see an infeasible roadmap and its unresolved constraints. All rates and milestones are fictional.
-
-Switch between Workflow View, Live Architecture and Trace to follow the same persisted observations. Playback speed changes how the browser presents the events. Execution timestamps, measured durations and approval state come from the backend.
-
-Frontend source and backend application code reload during development. Run the start script again after changing dependencies or build configuration. Use `docker compose logs -f` to see service output and `./scripts/stop-local.sh` to stop the stack. The database volume persists across stops. PostgreSQL uses `POSTGRES_PASSWORD` when first initializing that volume.
-
-## Local checks
-
-With Node.js 22.23.5 and uv 0.12.3 installed, run the same focused checks as CI. uv selects Python 3.14.10 from `backend/.python-version`.
+Use `docker compose logs -f` for service output and `./scripts/stop-local.sh` to stop. The PostgreSQL volume persists across stops. Its password is set at initial creation. For host-side development, use the Node 22 version declared in `frontend/package.json` and uv with the Python version in `backend/.python-version`. Copy `backend/.env.example` to `backend/.env` and match the database port and credentials before passing `--env-file .env` to `uv run` from `backend/`.
 
 ```sh
 (cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build)
-(cd backend && uv sync --locked && uv run --locked ruff check . && uv run --locked ruff format --check . && uv run --locked pytest)
+(cd backend && uv sync --locked && uv run --locked ruff check . && uv run --locked ruff format --check .)
 ```
 
-For host-side FastAPI or Alembic commands, copy `backend/.env.example` to `backend/.env`, match the database port and password from the root configuration, and pass `--env-file .env` to `uv run` from `backend/`.
+Run selected backend tests with `uv run --locked pytest` from `backend/`. Set `AGENTFLOW_TEST_DATABASE_URL` to an isolated local database migrated using `alembic upgrade head`. Integration tests use PostgreSQL and local MCP, with test doubles for OpenAI and Telegram.
 
-The integration tests use real PostgreSQL, HTTP/SSE and local MCP over stdio. Run `uv run --locked pytest` from `backend/` with `AGENTFLOW_TEST_DATABASE_URL` pointing to an isolated local database migrated using `alembic upgrade head`. Live tests use fixture grants and a mocked HTTP transport for the OpenAI SDK.
+## Deployment configuration
 
-## Try the Simulation API
+| Setting | Location and use |
+| --- | --- |
+| `NEXT_PUBLIC_API_URL` | Frontend build environment. Set the API HTTPS origin in a hosted setup. Compose supplies the local port via `NEXT_PUBLIC_API_PORT`. |
+| `DATABASE_URL` | Backend PostgreSQL connection. Run `alembic upgrade head` before starting one Uvicorn worker. |
+| `FRONTEND_ORIGINS`, `COOKIE_SECURE` | Backend. Allow exact HTTPS frontend origins and keep secure cookies enabled. Host the frontend and API on the same site so the host-only API cookie works with credentialed REST and SSE. |
+| `OPENAI_API_KEY`, `LIVE_POLICY_JSON` | Optional backend Live configuration. Leave unset for Simulation. The policy supports scenario model/token/run limits and a price table, with a current `verified_through` UTC date required for paid attempts. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_OWNER_USER_ID`, `TELEGRAM_OWNER_CHAT_ID` | Optional backend settings for the private owner bot. Configure a webhook separately under `/webhooks/telegram`. |
 
-Send requests to the backend directly. OpenAPI reference is available at `http://127.0.0.1:8000/docs`.
+For an authorized Telegram setup, register the HTTPS webhook with the configured secret, `max_connections: 1` and `allowed_updates: ["message", "callback_query"]`. The app checks the webhook secret and both owner IDs. [Telegram Bot API webhook reference](https://core.telegram.org/bots/api#setwebhook)
 
-1. Establish an anonymous cookie with `POST /session`, then use that cookie on run requests. `GET /workflows` provides preset inputs and schemas.
-2. Send JSON to `POST /runs` with `workflow_id` set to `customer_support` and `input` set to `{"order_id":"ORD-1001","request_type":"order_status"}`. Optional `locale` accepts `en`, `it`, or `pt-BR`. Try `ORD-9999` for a missing order or `other` as the request type for the unsupported route.
-3. Use `GET /runs` for recent runs and `GET /runs/{id}` for authoritative status and results. `POST /runs/{id}/cancel` records a cancellation request and stops subsequent graph work at operation boundaries.
-4. When a run is `awaiting_approval`, send `{"action_id":"<pending_action.id>","decision":"approve"}` to `POST /runs/{id}/resume`. Use `reject` to decline. The session, run, action ID and decision are checked before LangGraph resumes its existing thread.
-5. Open `GET /runs/{id}/events` for SSE. Reconnect with `Last-Event-ID` or `?after=<sequence>` to receive subsequent events. The header takes precedence. Event IDs are scoped to a run. Reaching the terminal event closes the stream. EventSource clients should also close their connection on a terminal event.
+### Restricted access and cost protection
 
-The engine uses one backend worker. Initial limits are four concurrent runs globally, one per session, ten starts per minute per session, forty per coarse network, and twenty seconds per Simulation run. It also bounds graph steps, model and tool calls, request size, and event volume. On startup, runs left active by the previous process become terminal. Runs awaiting approval retain their checkpoints and proposals until a decision or cancellation. For browser calls, use credentialed requests and the same hostname for both local services. Set `FRONTEND_ORIGINS` to exact allowed origins outside Compose. The frontend uses the current hostname and port 8000 by default. For a host-run frontend, set `NEXT_PUBLIC_API_PORT` when using a custom API port or `NEXT_PUBLIC_API_URL` for a separate API origin. Cookies default to secure, with local HTTP configured explicitly.
+Visitors can submit a name, company and optional LinkedIn profile for the owner to review in Telegram. Free Simulation remains available while a request is pending. Approval creates a grant for the requesting browser. The notification flow supports one bounded retry if delivery is unconfirmed. The owner uses inline approve/reject buttons or the bot commands `/status`, `/usage`, `/requests`, `/access`, `/revoke <id>`, `/disable` and `/enable`. Approval alone leaves the global Live switch in its current state.
 
-## Protected Live configuration
+Defaults are 24 hours, five executions and USD 0.25 per grant, with a USD 5 global cap per UTC calendar month. The Budget Guard atomically reserves run cost and consumes one execution at admission, then rechecks authorization, pricing and reservation for every attempt. A paused run releases unused capacity and reacquires the remaining allowance on resume. Unknown charges remain conservatively accounted for. The UI shows estimated API cost and separately held uncertain charges.
 
-The shared graphs can use the OpenAI Responses adapter when the database switch is enabled and a valid session grant exists. The switch starts off. The server reads `OPENAI_API_KEY` and an optional `LIVE_POLICY_JSON` at startup. The `scenarios` object accepts overrides keyed by workflow ID for `model`, `reasoning`, `input_tokens`, `output_tokens`, `calls`, and `run_usd`. The `prices` object accepts per-model rates in USD per million tokens under `input`, `cached_input`, `cache_write`, and `output`. Every paid path requires a current `verified_through` UTC date set after operator verification. The default configuration leaves this date unset.
+### Retention and operating limits
 
-The initial model is `gpt-6-luna` with low reasoning effort. Standard short-context reference rates are $0.10 input, $0.01 cached input, $0.125 for a 30-minute cache write, and $0.50 output per million tokens. GPT-6 Sol is also allowlisted for explicit scenario configuration, with its own rates and budget requirements. The adapter reserves at the highest configured input rate and caps billable output including reasoning. Requests use a conservative local input size bound with framing headroom. The adapter checks provider-reported usage against those bounds and disables Live on an unexpected billing response. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) · [OpenAI pricing](https://developers.openai.com/api/docs/pricing)
+Terminal runs, events, checkpoints and fictional actions become eligible for removal after seven days. The same window applies to access request details after submission. Cleanup protects active and resumable executions, financial commitments, grants and accounting. It runs in bounded batches at backend startup and on visitor-session initialization at most hourly. Messages sent to Telegram are subject to Telegram’s own retention controls.
 
-The PostgreSQL ledger uses UTC calendar months based on attempt authorization. Each Live run reserves its cap and consumes one grant execution at admission. Pauses release unused capacity and resume reacquires the remaining allowance. Attempts with unknown charges keep their full debit in the original month and against the grant. API costs shown in the workspace are estimates from reported usage and the configured price table.
+The local baseline allows four concurrent executions globally, one active execution per session and a 20-second Simulation timeout. Model/tool calls, graph steps and event volumes are bounded. The engine marks jobs left active by a restart interrupted. Persisted approval pauses remain recoverable for the owning session. Demo data and projections are fictional, and Simulation is tuned to supported examples. Hosted operation and real OpenAI and Telegram integrations have yet to be validated.
 
-See [SPEC.md](SPEC.md) for product requirements and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for milestone scope and status.
-
-### Telegram access and owner controls
-
-Visitors request Live access from the homepage or workspace. The backend stores the request for the current browser session and sends its details to the owner’s private Telegram chat. Requests await review for up to 48 hours. One delivery retry becomes available after a minute if Telegram did not confirm delivery. New requests are limited to one every 10 minutes per session, three per session per day, eight per coarse network per hour and 30 globally per hour. Only the requesting browser can use an approved grant.
-
-For a future authorized deployment, set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (32–256 characters from `A–Z a–z 0–9 _ -`), `TELEGRAM_OWNER_USER_ID` and `TELEGRAM_OWNER_CHAT_ID` in the FastAPI environment. Start a private chat with the bot using the owner account. Register `https://<api-host>/webhooks/telegram` with the same secret using `setWebhook`, with `allowed_updates: ["message", "callback_query"]` and `max_connections: 1`. The app validates both the owner user and private chat IDs. Keep all bot settings in the backend environment. See the [Telegram Bot API webhook documentation](https://core.telegram.org/bots/api#setwebhook).
-
-The owner can approve or reject from the request message. `/status` shows the switch and system summary, `/usage` shows UTC monthly accounting, `/requests` lists recent pending requests, and `/access` lists grants and their remaining allowances. Copy a grant’s `/revoke <id>` command from the approval message or `/access` to revoke it. `/disable` stops new paid attempts immediately after the switch is saved. `/enable` requires configured OpenAI access, verified pricing and valid budget limits, and takes effect only for eligible sessions. The default database switch is off. Approval does not turn it on. Grant defaults in `app_settings` are 24 hours, five runs and USD 0.25, with a USD 5.00 global monthly cap. Telegram keeps its own copies of messages under its retention controls.
+See [SPEC.md](SPEC.md) for product requirements and [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for task status.

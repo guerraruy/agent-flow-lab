@@ -58,6 +58,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await saver.setup()
         store = ExecutionStore(pool)
         await store.recover_orphans()
+        await store.maintain_retention()
         try:
             live = ProtectedOpenAI.from_env(store)
         except ValidationError:

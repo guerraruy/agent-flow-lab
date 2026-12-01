@@ -32,3 +32,13 @@ test("paced playback groups nearby starts and preserves actual times and order",
   assert.deepEqual(presentationStep(events, 0, "immediate"), { to: 3, delay: 0 });
   assert.deepEqual(events.map((value) => Date.parse(value.timestamp)), [10, 12, 16]);
 });
+
+test("reopening a run shows recorded history immediately and paces later events", () => {
+  const historical = event(1, "node.completed", 10);
+  const next = event(2, "node.started", 20);
+  const reopened = eventReducer(emptyStore, { type: "receive", event: historical, historical: true });
+  const resumed = eventReducer(reopened, { type: "receive", event: next });
+  assert.equal(reopened.visible, 1);
+  assert.equal(resumed.visible, 1);
+  assert.deepEqual(resumed.events, [historical, next]);
+});
