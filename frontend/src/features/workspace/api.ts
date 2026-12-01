@@ -83,7 +83,7 @@ export function apiUrl(path: string) {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string | undefined, message: string) {
+  constructor(public status: number, public code: string | undefined, message: string, public reason?: string) {
     super(message);
   }
 }
@@ -100,7 +100,7 @@ export async function api<T>(path: string, locale: Locale, options: RequestInit 
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new ApiError(response.status, body?.code, body?.message);
+    throw new ApiError(response.status, body?.code, body?.message, body?.reason);
   }
   return response.status === 204 ? undefined as T : response.json();
 }

@@ -139,3 +139,64 @@ a { text-underline-offset: .25em; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
   .signal-wire::after, .signal-branch::after { display: none; }
 }
+
+.access-trigger { background: var(--panel); cursor: pointer; }
+.access-trigger:hover { border-color: var(--accent); color: var(--accent); }
+.access-trigger[data-approved="true"], .live-badge { color: var(--accent); }
+.live-badge > span { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.access-dialog {
+  position: fixed; inset: 0; margin: auto; width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem); overflow: auto; color: var(--text); background: var(--panel);
+  border: 1px solid var(--strong-line); border-radius: 20px; box-shadow: var(--shadow);
+}
+.access-dialog::backdrop { background: #070712aa; backdrop-filter: blur(5px); }
+.access-sheet { display: grid; gap: .9rem; padding: clamp(1.05rem, 4vw, 1.65rem); }
+.access-dialog-top { display: flex; justify-content: space-between; align-items: flex-start; }
+.access-icon {
+  display: grid; place-items: center; width: 47px; height: 47px;
+  color: var(--accent); background: var(--accent-wash); border-radius: 13px;
+}
+.access-close {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px;
+  color: var(--muted); cursor: pointer;
+}
+.access-close:hover { background: var(--panel-soft); color: var(--text); }
+.access-sheet h2 { font-size: clamp(1.55rem, 5vw, 2rem); line-height: 1.1; font-weight: 720; letter-spacing: -.04em; }
+.access-sheet p { color: var(--muted); font-size: .9rem; line-height: 1.55; }
+.access-status:empty { display: none; }
+.access-status {
+  border-inline-start: 2px solid var(--accent); padding: .65rem .85rem;
+  background: var(--panel-soft); border-radius: 0 9px 9px 0;
+}
+.access-status strong { font-size: .88rem; color: var(--accent); }
+.access-status strong[data-state="approved"] { color: var(--teal); }
+.access-status strong[data-state="pending"] { color: var(--amber); }
+.access-status strong + p { margin-top: .2rem; }
+.access-form, .access-form label { display: grid; gap: .45rem; }
+.access-form { gap: .8rem; }
+.access-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.access-form label { font-size: .82rem; font-weight: 650; }
+.access-form input {
+  width: 100%; padding: .6rem .7rem; background: var(--panel-soft);
+  border: 1px solid var(--strong-line); border-radius: 8px; font-size: .88rem;
+}
+.access-sheet .access-privacy { font-size: .79rem; }
+.access-sheet .access-error { color: var(--danger); }
+.access-sheet .button { justify-self: start; }
+.access-limits {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+  background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+}
+.access-limits div { padding: .62rem .75rem; background: var(--panel-soft); }
+.access-limits div:last-child { grid-column: 1 / -1; }
+.access-limits dt { color: var(--muted); font-size: .76rem; margin-bottom: .2rem; }
+.access-limits dd { color: var(--text); font: 650 .85rem var(--mono); overflow-wrap: anywhere; }
+@media (max-width: 430px) {
+  .access-fields { grid-template-columns: 1fr; }
+}
+.access-proposal {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem;
+  padding: .65rem .75rem; background: var(--panel-soft); border-radius: 9px;
+}
+.access-proposal dt { color: var(--muted); font-size: .73rem; }
+.access-proposal dd { padding-top: .2rem; font: 650 .85rem var(--mono); overflow-wrap: anywhere; }

@@ -1,10 +1,11 @@
 import {
   ArrowDown, ArrowRight, ArrowUpRight, Boxes, Cpu, Database, GitBranch,
-  Headphones, LockKeyhole, Network, Repeat2, Send, Workflow,
+  Headphones, Network, Repeat2, Send, Workflow,
 } from "lucide-react";
 import Link from "next/link";
 
 import { launchId, plannerId, qualityId, scenarioPath, supportId, workspacePath, type Copy } from "../lib/catalogue";
+import { HomeLiveAccess } from "../features/access/live-access";
 import { getLocale, messages } from "./locale";
 
 const scenarios = [
@@ -35,7 +36,8 @@ function Illustration({ copy }: { copy: Copy }) {
 }
 
 export default async function Home() {
-  const copy = messages[await getLocale()];
+  const locale = await getLocale();
+  const copy = messages[locale];
   return (
     <main className="home content-width">
       <section className="hero">
@@ -54,7 +56,7 @@ export default async function Home() {
       <section id="scenarios" className="scenarios">
         <div className="catalogue-heading">
           <div><p className="eyebrow">{copy.catalogue}</p><h2>{copy.scenarios}</h2></div>
-          <span className="mode-lock"><LockKeyhole size={15} />{copy.live}</span>
+          <HomeLiveAccess copy={copy} locale={locale} />
         </div>
         <div className="scenario-grid">
           {scenarios.map(({ title, description, pattern, icon: Icon, tone, id }) => (

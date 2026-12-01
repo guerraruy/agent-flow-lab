@@ -1,4 +1,4 @@
-from datetime import UTC
+from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
@@ -64,10 +64,37 @@ async def authorize(
     checked_at = clock["checked_at"]
     if min(grant["expires_at"], grant["session_expires_at"]) <= checked_at:
         raise LiveUnavailable("grant_unavailable")
-    today = checked_at.astimezone(UTC).date()
-    if price.verified_through is None or price.verified_through < today:
+    if not price.verified_on(checked_at):
         raise LiveUnavailable("price_unverified")
     return grant, {**settings, **clock}
+
+
+async def ledger_totals(
+    conn: Conn, month: date | None, grant_id: UUID | None = None
+) -> DictRow:
+    totals = await (
+        await conn.execute(
+            """
+            SELECT
+                COALESCE(sum(accounted_usd) FILTER (WHERE month = %(month)s
+                    AND usage_state = 'provider_reported'), 0) AS spent,
+                COALESCE(sum(accounted_usd) FILTER (WHERE month = %(month)s
+                    AND usage_state <> 'provider_reported'), 0) AS unresolved,
+                COALESCE(sum(accounted_usd) FILTER (WHERE grant_id = %(grant)s), 0)
+                    AS grant_accounted,
+                (SELECT COALESCE(sum(remaining_usd) FILTER (WHERE month = %(month)s), 0)
+                 FROM budget_reservations
+                 WHERE month = %(month)s OR grant_id = %(grant)s) AS reserved,
+                (SELECT COALESCE(sum(remaining_usd), 0) FROM budget_reservations
+                 WHERE grant_id = %(grant)s) AS grant_reserved
+            FROM llm_usage
+            WHERE month = %(month)s OR grant_id = %(grant)s
+            """,
+            {"month": month, "grant": grant_id},
+        )
+    ).fetchone()
+    assert totals is not None
+    return totals
 
 
 async def check_available(
@@ -78,26 +105,12 @@ async def check_available(
     *,
     moving: Decimal = ZERO,
 ) -> None:
-    totals = await (
-        await conn.execute(
-            """
-        SELECT
-            COALESCE((SELECT sum(accounted_usd) FROM llm_usage
-                      WHERE month = %(month)s), 0)
-            + COALESCE((SELECT sum(remaining_usd) FROM budget_reservations
-                        WHERE month = %(month)s), 0) AS monthly,
-            COALESCE((SELECT sum(accounted_usd) FROM llm_usage
-                      WHERE grant_id = %(grant)s), 0)
-            + COALESCE((SELECT sum(remaining_usd) FROM budget_reservations
-                        WHERE grant_id = %(grant)s), 0) AS granted
-        """,
-            {"month": settings["month"], "grant": grant["id"]},
-        )
-    ).fetchone()
-    assert totals is not None
-    if totals["monthly"] + amount > settings["monthly_budget_usd"]:
+    totals = await ledger_totals(conn, settings["month"], grant["id"])
+    monthly = totals["spent"] + totals["unresolved"] + totals["reserved"]
+    granted = totals["grant_accounted"] + totals["grant_reserved"]
+    if monthly + amount > settings["monthly_budget_usd"]:
         raise RunLimit("monthly_budget")
-    if totals["granted"] + amount - moving > grant["budget_usd"]:
+    if granted + amount - moving > grant["budget_usd"]:
         raise RunLimit("grant_budget")
 
 

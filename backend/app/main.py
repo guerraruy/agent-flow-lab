@@ -15,11 +15,14 @@ from psycopg_pool import AsyncConnectionPool, PoolTimeout, TooManyRequests
 from pydantic import BaseModel, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from app.api.access import router as access_router
 from app.api.runs import APIError, error_response, router
+from app.api.telegram import router as telegram_router
 from app.engine.manager import ExecutionManager
 from app.engine.observation import ObservedPostgresSaver
 from app.integrations.openai_model import ProtectedOpenAI
 from app.integrations.support_mcp import support_mcp
+from app.integrations.telegram import telegram_from_env
 from app.persistence.executions import ExecutionStore
 from app.workflows.customer_support import SUPPORT
 from app.workflows.product_launch.graph import PRODUCT_LAUNCH
@@ -61,6 +64,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             logging.getLogger(__name__).warning("Invalid Live configuration")
             live = None
         async with AsyncExitStack() as stack:
+            app.state.telegram = await stack.enter_async_context(telegram_from_env())
             if live:
                 await stack.enter_async_context(live.client)
             mcp = await stack.enter_async_context(support_mcp(url))
@@ -76,11 +80,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             finally:
                 await app.state.engine.close()
                 app.state.engine = None
+                app.state.telegram = None
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="AgentFlow Lab API", lifespan=lifespan)
     app.state.engine = None
+    app.state.telegram = None
     app.state.origins = frozenset(
         origin.strip()
         for origin in os.getenv("FRONTEND_ORIGINS", "").split(",")
@@ -95,6 +101,8 @@ def create_app() -> FastAPI:
         allow_headers=["Content-Type", "Last-Event-ID"],
     )
     app.include_router(router)
+    app.include_router(access_router)
+    app.include_router(telegram_router)
 
     @app.exception_handler(APIError)
     async def handle_api_error(request: Request, error: APIError) -> JSONResponse:

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -22,6 +22,11 @@ class Price(Contract):
     cache_write: Money = Decimal("0.125")
     output: Money = Decimal("0.50")
     verified_through: date | None = None
+
+    def verified_on(self, checked_at: datetime) -> bool:
+        return self.verified_through is not None and (
+            self.verified_through >= checked_at.astimezone(UTC).date()
+        )
 
     def reservation(self, policy: ScenarioPolicy) -> Decimal:
         rate = max(self.input, self.cached_input, self.cache_write)

@@ -1,10 +1,11 @@
 "use client";
 
-import { Activity, ChevronDown, ChevronUp, GitBranch, ListTree, LockKeyhole, Play, Settings2, Square, Workflow as WorkflowIcon } from "lucide-react";
+import { Activity, ChevronDown, ChevronUp, GitBranch, ListTree, Play, Settings2, Square, Workflow as WorkflowIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { launchId, plannerId, qualityId, scenarioId, scenarioPath, supportId, textLabel, type Copy, type Locale, type WorkflowId } from "../../lib/catalogue";
+import { AccessButton, denialText, LiveAccessDialog, useAccess } from "../access/live-access";
 import { api, ApiError, running, type ApprovalDecision, type JsonObject, type Run, type Workflow } from "./api";
 import { speeds, type Speed } from "./events";
 import { LaunchInputs } from "./launch";
@@ -41,6 +42,10 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
   const [workflow, setWorkflow] = useState<Workflow>();
   const [loading, setLoading] = useState<"connecting" | "ready" | "unavailable">("connecting");
   const [reload, setReload] = useState(0);
+  const [mode, setMode] = useState<Run["mode"]>("simulation");
+  const access = useAccess(locale, loading === "ready");
+  const liveDenial = access.status?.workflow_denials[id];
+  const liveReady = !access.failed && liveDenial === null;
   const [runs, setRuns] = useState<Run[]>([]);
   const [visited, setVisited] = useState<Run[]>([]);
   const [run, setRun] = useState<Run | null>(null);
@@ -103,20 +108,23 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!workflow || !input || command || active) return;
+    if (!workflow || !input || command || active || (mode === "live" && !liveReady)) return;
     setError("");
     setCommand("starting");
     try {
       const next = await api<Run>("/runs", locale, {
         method: "POST",
-        body: JSON.stringify({ workflow_id: workflow.id, input: workflow.id === supportId ? selectInput(input) : input, mode: "simulation", locale }),
+        body: JSON.stringify({ workflow_id: workflow.id, input: workflow.id === supportId ? selectInput(input) : input, mode, locale }),
       });
       rememberCurrent();
       setSelection(null);
       setRun(next);
     } catch (error) {
-      setError(error instanceof ApiError && error.message ? error.message : copy.requestFailed);
+      setError(error instanceof ApiError
+        ? denialText(copy, error.reason) || error.message || copy.requestFailed
+        : copy.requestFailed);
     } finally {
+      if (mode === "live") access.refresh();
       setCommand(null);
     }
   }
@@ -146,8 +154,11 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
       });
       setRun((previous) => previous?.id === updated.id && previous.revision <= updated.revision ? updated : previous);
     } catch (error) {
-      setError(error instanceof ApiError && error.message ? error.message : copy.requestFailed);
+      setError(error instanceof ApiError
+        ? denialText(copy, error.reason) || error.message || copy.requestFailed
+        : copy.requestFailed);
     } finally {
+      if (run.mode === "live") access.refresh();
       setCommand(null);
     }
   }
@@ -187,11 +198,15 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
           <p>{launch ? copy.launchText : quality ? copy.qualityText : planner ? copy.plannerText : copy.supportText}</p>
         </div>
         <div className="workspace-mode">
-          {run?.mode === "live" ? <span className="sim-badge"><span />{copy.liveExecution}</span> : <>
-            <div><span className="sim-badge"><span />{copy.simulation}</span>
-              <span className="mode-lock"><LockKeyhole size={14} />{copy.live}</span></div>
-            <p>{copy.simulationText}</p>
-          </>}
+          <div>
+            <span className={mode === "simulation" ? "sim-badge" : "mode-lock live-badge"}>
+              <span />{mode === "simulation" ? copy.simulation : copy.liveExecution}
+            </span>
+            <AccessButton access={access} copy={copy} />
+          </div>
+          <p>{mode === "simulation" ? copy.simulationText : copy.accessLiveHelp}</p>
+          {access.status?.state === "approved" && liveDenial && <p role="status">{denialText(copy, liveDenial)}</p>}
+          <LiveAccessDialog access={access} copy={copy} locale={locale} workflow={id} />
         </div>
       </div>
 
@@ -268,8 +283,17 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
                     </label>}
                   </details>
               </>}
-              <button className="button primary run-button" disabled={active || command !== null}>
-                <Play size={16} fill="currentColor" />{command === "starting" ? copy.starting : copy.run}
+              {(access.status?.state === "approved" || mode === "live") && <label>{copy.accessMode}
+                <select value={mode} onChange={(event) => setMode(event.target.value === "live" ? "live" : "simulation")}>
+                  <option value="simulation">{copy.simulation}</option>
+                  <option value="live" disabled={!liveReady}>{copy.liveExecution}</option>
+                </select>
+              </label>}
+              {mode === "live" && !liveReady && <p className="muted" role="status">
+                {access.failed ? copy.accessConnection : denialText(copy, liveDenial) || copy.accessGrantRequired}
+              </p>}
+              <button className="button primary run-button" disabled={active || command !== null || (mode === "live" && !liveReady)}>
+                <Play size={16} fill="currentColor" />{command === "starting" ? copy.starting : mode === "live" ? copy.accessRunLive : copy.run}
               </button>
             </form>}
             <div className="recent">
@@ -301,7 +325,12 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
           </div>
           <div className="run-line">
             <span className="run-status" data-status={run?.status ?? "waiting"} role="status"><i className="state-dot" />{status}</span>
-            {run && <code title={run.id}>{run.id.slice(0, 8)}</code>}
+            {run && <>
+              <code title={run.id}>{run.id.slice(0, 8)}</code>
+              <span className={run.mode === "live" ? "live-badge" : "muted"}>
+                {run.mode === "live" ? copy.liveExecution : copy.simulation}
+              </span>
+            </>}
             {run && streamText && <span role="status" className="muted stream-label"><Activity size={13} />{streamText}</span>}
             {(active || approval) && <button className="button cancel-button" onClick={cancel} disabled={run?.cancel_requested || command !== null}>
               <Square size={13} />{run?.cancel_requested || command === "cancelling" ? copy.cancelling : copy.cancel}

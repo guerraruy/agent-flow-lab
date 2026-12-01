@@ -27,7 +27,7 @@ export async function InfoPage({ page }: { page: "architecture" | "about" | "pri
         <p>{copy.aboutText}</p>
         <a href={repository} className="button secondary">{copy.source}<ArrowUpRight size={17} /></a>
       </>}
-      {page === "privacy" && <><p>{copy.sessionText}</p><p>{copy.preferencesText}</p></>}
+      {page === "privacy" && <><p>{copy.sessionText}</p><p>{copy.preferencesText}</p><p>{copy.accessPrivacy} {copy.accessTelegramRetention}</p></>}
     </main>
   );
 }

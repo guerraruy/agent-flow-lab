@@ -105,6 +105,36 @@ ERRORS: dict[str, tuple[str, str, str]] = {
         "Questa operazione non è più in attesa di una decisione.",
         "Esta operação não está mais aguardando uma decisão.",
     ),
+    "access_unconfigured": (
+        "Live access requests are currently unavailable.",
+        "Le richieste di accesso Live sono al momento indisponibili.",
+        "As solicitações de acesso ao modo Live estão indisponíveis no momento.",
+    ),
+    "access_pending": (
+        "This session already has a pending request.",
+        "Questa sessione ha già una richiesta in attesa.",
+        "Esta sessão já tem uma solicitação pendente.",
+    ),
+    "access_already_granted": (
+        "This session already has a Live grant.",
+        "Questa sessione ha già un'autorizzazione Live.",
+        "Esta sessão já tem uma autorização para o modo Live.",
+    ),
+    "access_retry_unavailable": (
+        "Notification retry is currently unavailable.",
+        "Al momento non è possibile reinviare la notifica.",
+        "O reenvio da notificação está indisponível no momento.",
+    ),
+    "access_cooldown": (
+        "Wait at least 10 minutes between new requests.",
+        "Attendi almeno 10 minuti tra nuove richieste.",
+        "Aguarde pelo menos 10 minutos entre novas solicitações.",
+    ),
+    "access_rate_limit": (
+        "Too many access requests. Try again later.",
+        "Troppe richieste di accesso. Riprova più tardi.",
+        "Muitas solicitações de acesso. Tente novamente mais tarde.",
+    ),
     "run_limit": (
         "Execution limit reached.",
         "Limite di esecuzione raggiunto.",
@@ -242,7 +272,7 @@ async def create_run(request: Request, manager: Engine, owner: Owner) -> Run:
         raise APIError(429, "run_limit", str(error)) from None
 
 
-async def read_json(request: Request) -> bytearray:
+async def read_json(request: Request, *, limit: int = INPUT_BYTES) -> bytearray:
     if (
         request.headers.get("content-type", "").split(";")[0].strip().lower()
         != "application/json"
@@ -250,7 +280,7 @@ async def read_json(request: Request) -> bytearray:
         raise APIError(415, "json_required")
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > INPUT_BYTES:
+        if len(body) + len(chunk) > limit:
             raise APIError(413, "body_too_large")
         body.extend(chunk)
     return body
