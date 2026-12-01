@@ -62,7 +62,7 @@ Graphs support selection, pan, zoom and fit-to-view. Distinguish pending, runnin
 
 English (`en`), Italian (`it`) and Brazilian Portuguese (`pt-BR`) are required. English is default. Translate public pages, controls, scenarios, presets, validation/error messages, explanatory text and human-facing results. Format dates, numbers and currencies appropriately. Technical identifiers, events, tool names, raw JSON and source code remain in English. A run captures its requested output locale; changing interface language does not regenerate previous AI outputs or incur API charges. Simulated responses use localized templates or structured data; Live prompts request output in the selected language. No paid translation service.
 
-Offer light and dark themes with system-preference initial selection. Persist visitor theme/language locally without an account. Use consistent themes across graphs, charts and inspection panels.
+Offer Light, Dark and System theme options. Default first-time visitors to Dark regardless of their operating system preference. System follows the operating system preference when selected. Persist the visitor’s explicit theme choice and language locally without an account. Apply the saved or default theme before the first paint. Use consistent themes across graphs, charts and inspection panels.
 
 ### 2.4 Workspace
 

@@ -4,11 +4,12 @@ import { ThemeProvider, useTheme } from "next-themes";
 import { useSyncExternalStore, type ReactNode } from "react";
 
 type ThemeLabels = Record<"theme" | "system" | "light" | "dark", string>;
+const defaultTheme = "dark";
 const subscribe = () => () => {};
 
 export function Themes({ children }: { children: ReactNode }) {
   return (
-    <ThemeProvider attribute="class" storageKey="agentflow_theme">
+    <ThemeProvider attribute="class" defaultTheme={defaultTheme} storageKey="agentflow_theme">
       {children}
     </ThemeProvider>
   );
@@ -22,7 +23,7 @@ export function ThemeSelect({ labels }: { labels: ThemeLabels }) {
     <label className="theme">
       {labels.theme}
       <select
-        value={mounted ? (theme ?? "system") : "system"}
+        value={(mounted ? theme : undefined) ?? defaultTheme}
         disabled={!mounted}
         onChange={(event) => setTheme(event.target.value)}
       >

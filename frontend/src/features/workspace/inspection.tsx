@@ -1,0 +1,154 @@
+import { ArrowUpRight, ChevronDown, ChevronUp, ListTree, ScanLine } from "lucide-react";
+
+import type { Copy, Locale } from "../../lib/catalogue";
+import type { ExecutionEvent } from "../../lib/execution-event";
+import type { Run } from "./api";
+import { selectionDetails } from "./flow";
+import type { Observations, Selection } from "./observations";
+
+export function timeLabel(timestamp: string, locale: Locale) {
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3,
+  }).format(new Date(timestamp));
+}
+
+function measure(value: number, locale: Locale) {
+  return new Intl.NumberFormat(locale, { style: "unit", unit: "millisecond", maximumFractionDigits: 3 }).format(value);
+}
+
+export function Inspector({ copy, locale, events, selection, open, onToggle, select }: {
+  copy: Copy; locale: Locale; events: ExecutionEvent[]; selection: Selection | null;
+  open: boolean; onToggle: () => void; select: (selection: Selection) => void;
+}) {
+  const details = selection && selectionDetails(selection, copy);
+  const selectedEvent = selection?.kind === "event" ? events.find((event) => event.sequence === selection.sequence) : undefined;
+  const matching = events.filter((event) => {
+    if (!selection) return false;
+    switch (selection.kind) {
+      case "component": return selection.id === "browser" || event.component === selection.id;
+      case "node": return event.node_id === selection.id;
+      case "event": return event === selectedEvent || (!!selectedEvent?.operation_id && event.operation_id === selectedEvent.operation_id);
+    }
+  }).reverse();
+
+  return (
+    <aside className={`lab-panel inspector ${!selection ? "empty-selection" : ""}`}>
+      <button className="panel-toggle" onClick={onToggle} aria-expanded={open} aria-controls="inspector">
+        <ScanLine size={17} /><span>{copy.inspector}</span>{open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+      </button>
+      {open && <div className="panel-body inspector-body" id="inspector">
+        {!selection && <p className="muted">{copy.inspectorHelp}</p>}
+        {details && <div className="inspector-context">
+          <h3>{details.label}</h3>
+          <strong>{copy.why}</strong><p>{details.detail}</p>
+          <a href={details.url}>{copy.source}<ArrowUpRight size={13} /></a>
+        </div>}
+        {selection && !matching.length && <p className="muted">{copy.noObservations}</p>}
+        {matching.map((event) => (
+          <details className="event-details" key={event.sequence} open={selectedEvent === event || undefined}>
+            <summary><span>#{event.sequence} · {event.type}</span>
+              <small>{event.duration_ms === null ? timeLabel(event.timestamp, locale) : measure(event.duration_ms, locale)}</small>
+            </summary>
+            <dl className="event-fields">
+              <dt>component</dt><dd>{event.component}</dd>
+              <dt>timestamp</dt><dd><time dateTime={event.timestamp}>{event.timestamp}</time></dd>
+              {event.status && <><dt>status</dt><dd>{copy[event.status]}</dd></>}
+              {event.duration_ms !== null && <><dt>duration_ms</dt><dd>{measure(event.duration_ms, locale)}</dd></>}
+              {event.node_id && <><dt>node_id</dt><dd><button className="inline-link" onClick={() => select({ kind: "node", id: event.node_id! })}>{event.node_id}</button></dd></>}
+              {event.operation_id && <><dt>operation_id</dt><dd>{event.operation_id}</dd></>}
+              {event.parent_operation_id && <><dt>parent_operation_id</dt><dd>{event.parent_operation_id}</dd></>}
+            </dl>
+            <pre>{JSON.stringify(event.data, null, 2)}</pre>
+          </details>
+        ))}
+      </div>}
+    </aside>
+  );
+}
+
+export function Trace({ copy, locale, events, selection, select }: {
+  copy: Copy; locale: Locale; events: ExecutionEvent[]; selection: Selection | null; select: (selection: Selection) => void;
+}) {
+  if (!events.length) return <div className="empty-trace"><ListTree size={26} /><p>{copy.noEvents}</p></div>;
+  return <ol className="trace">
+    {events.map((event) => <li key={event.sequence}>
+      <button className="trace-row" aria-pressed={selection?.kind === "event" && selection.sequence === event.sequence}
+        onClick={() => select({ kind: "event", sequence: event.sequence })}>
+        <span className="trace-seq">#{event.sequence}</span>
+        <span><strong>{event.type}</strong><small>{event.component}{event.node_id ? ` / ${event.node_id}` : ""}</small></span>
+        <time dateTime={event.timestamp}>{timeLabel(event.timestamp, locale)}</time>
+        <span className="trace-duration">{event.duration_ms === null ? "—" : measure(event.duration_ms, locale)}</span>
+      </button>
+    </li>)}
+  </ol>;
+}
+
+const outcomes = ["processing", "shipped", "delivered", "order_not_found", "unsupported"] as const;
+const reasons = ["execution_failed", "execution_timeout", "backend_interrupted"] as const;
+
+export function Overview({ copy, locale, run, events, observations, select }: {
+  copy: Copy; locale: Locale; run: Run | null; events: ExecutionEvent[];
+  observations: Observations; select: (selection: Selection) => void;
+}) {
+  const end = observations.end;
+  const timestampMs = (event: ExecutionEvent) => Date.parse(event.timestamp)
+    + Number(`0.${event.timestamp.match(/\.\d{3}(\d+)/)?.[1] ?? "0"}`);
+  const original = events.length ? timestampMs(events[0]) : 0;
+  const elapsed = (event: ExecutionEvent) => Math.max(0, timestampMs(event) - original);
+  const marks = events
+    .filter((event) => !event.operation_id || !event.type.endsWith(".started") || observations.open.has(event.operation_id))
+    .map((event) => {
+      const start = event.operation_id ? observations.starts.get(event.operation_id) : undefined;
+      // Instant observations have a point. Completed operations can have a measured interval.
+      const duration = start ? event.duration_ms ?? 0 : 0;
+      return { event, duration, offset: elapsed(start ?? event) };
+    });
+  const interval = Math.max(0, ...events.map(elapsed), ...marks.map(({ offset, duration }) => offset + duration));
+  const result = end ? run?.result : null;
+  const outcome = outcomes.find((candidate) => candidate === result?.outcome);
+  const reason = reasons.find((candidate) => candidate === run?.reason);
+  const usd = end?.data.api_cost_usd;
+
+  return (
+    <section className="lab-panel overview">
+      <h2>{copy.overview}</h2>
+      <dl className="metrics">
+        <div><dt>{copy.duration}</dt><dd>{end?.duration_ms == null ? "—" : measure(end.duration_ms, locale)}</dd></div>
+        <div><dt>{copy.modelCalls}</dt><dd>{events.length ? events.filter((event) => event.type === "model.started").length.toLocaleString(locale) : "—"}</dd></div>
+        <div><dt>{copy.toolCalls}</dt><dd>{events.length ? events.filter((event) => event.type === "tool.started").length.toLocaleString(locale) : "—"}</dd></div>
+        <div><dt>{copy.apiCost}</dt><dd>{usd === "0" ? new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(0) : "—"}</dd></div>
+      </dl>
+      <div className="overview-detail">
+        <section className="timeline">
+          <h3>{copy.timeline}</h3>
+          {marks.length ? <>
+            <p className="muted">{copy.timelineHelp}</p>
+            <div className="timeline-scale"><span>{measure(0, locale)}</span><span>{measure(interval, locale)}</span></div>
+            <ol>
+              {marks.map(({ event, offset, duration }) => {
+                const left = interval ? offset / interval * 100 : 0;
+                const span = interval ? duration / interval * 100 : 0;
+                const descriptor = `#${event.sequence} ${event.type} · ${timeLabel(event.timestamp, locale)}`;
+                return <li key={event.sequence}>
+                  <button className="timeline-row" title={descriptor} aria-label={descriptor}
+                    onClick={() => select({ kind: "event", sequence: event.sequence })}>
+                    <span>#{event.sequence} {event.type}</span>
+                    <i className="timeline-track" aria-hidden="true"><i style={{ left: `${left}%`, width: `${span}%` }} /></i>
+                  </button>
+                </li>;
+              })}
+            </ol>
+          </> : <p className="muted">{copy.noEvents}</p>}
+        </section>
+        <section className="result">
+          <h3>{copy.result}</h3>
+          {typeof result?.message === "string" ? <>
+            {outcome && <span className="result-tag">{copy[outcome]}</span>}
+            <p className="result-message" lang={run?.locale}>{result.message}</p>
+          </> : <p className="muted">{end && run && !["created", "running"].includes(run.status)
+            ? reason ? copy[reason] : copy.noOutput : copy.noResult}</p>}
+        </section>
+      </div>
+    </section>
+  );
+}

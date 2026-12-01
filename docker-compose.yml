@@ -46,6 +46,8 @@ services:
   frontend:
     build: ./frontend
     init: true
+    environment:
+      NEXT_PUBLIC_API_PORT: ${BACKEND_PORT:-8000}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     volumes:
