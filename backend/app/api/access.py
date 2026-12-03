@@ -8,7 +8,15 @@ from fastapi import APIRouter, Depends, Request
 from psycopg.rows import DictRow
 from pydantic import StringConstraints, ValidationError, field_validator
 
-from app.api.runs import APIError, Engine, Owner, check_origin, network_key, read_json
+from app.api.runs import (
+    APIError,
+    Engine,
+    Owner,
+    check_origin,
+    network_key,
+    read_json,
+    visitor_reason,
+)
 from app.engine.contracts import Contract
 from app.engine.manager import ExecutionManager
 from app.persistence import access
@@ -53,14 +61,12 @@ class AccessFields(Contract):
 
 class Allowance(Contract):
     remaining_executions: int
-    available_usd: Decimal
     expires_at: datetime
 
 
 class ProposedLimits(Contract):
     validity_hours: float
     executions: int
-    budget_usd: Decimal
 
 
 class AccessStatus(Contract):
@@ -88,7 +94,7 @@ def workflow_denials(
     manager: ExecutionManager,
     settings: DictRow,
     monthly: Decimal,
-    allowance: Allowance | None,
+    grant_available: Decimal | None,
     state: str,
 ) -> dict[str, str | None]:
     denials: dict[str, str | None] = {}
@@ -97,7 +103,7 @@ def workflow_denials(
             reason = "live_unconfigured"
         elif not settings["live_enabled"]:
             reason = "live_disabled"
-        elif allowance is None or state != "approved":
+        elif grant_available is None or state != "approved":
             reason = "grant_unavailable"
         else:
             policy, price = manager.live.settings(workflow)
@@ -107,11 +113,11 @@ def workflow_denials(
                 reason = "run_budget"
             elif monthly < policy.run_usd:
                 reason = "monthly_budget"
-            elif allowance.available_usd < policy.run_usd:
+            elif grant_available < policy.run_usd:
                 reason = "grant_budget"
             else:
                 reason = None
-        denials[workflow] = reason
+        denials[workflow] = visitor_reason(reason)
     return denials
 
 
@@ -182,10 +188,13 @@ async def visitor_status(
         proposed=ProposedLimits(
             validity_hours=settings["grant_validity"].total_seconds() / 3600,
             executions=settings["grant_executions"],
-            budget_usd=settings["grant_budget_usd"],
         ),
         workflow_denials=workflow_denials(
-            manager, settings, monthly["available"], allowance, state
+            manager,
+            settings,
+            monthly["available"],
+            balance["available_usd"] if balance else None,
+            state,
         ),
     )
 

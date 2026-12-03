@@ -62,7 +62,10 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
   const [inspect, setInspect] = useState(true);
 
   const { events, behind, stream, reduced } = useExecution(run?.id, setRun, speed, historyCursor);
-  const currentEvents = events[0]?.run_id === run?.id ? events : [];
+  // Keep the full sequence for SSE replay and show only execution activity.
+  const currentEvents = events[0]?.run_id === run?.id
+    ? events.filter((event) => !event.type.startsWith("budget."))
+    : [];
   const observations = observe(currentEvents);
   const active = running(run);
   const approval = run?.pending_action;
@@ -70,7 +73,7 @@ export function Workspace({ copy, locale, id }: { copy: Copy; locale: Locale; id
   const launch = id === launchId;
   const quality = id === qualityId;
   const planner = id === plannerId;
-  const limitHint = textLabel(copy, run?.reason ?? "");
+  const limitHint = denialText(copy, run?.reason) || textLabel(copy, run?.reason ?? "");
   const plannerTitle = planner ? workflow?.presets.find((preset) =>
     preset.input.objective === run?.input.objective)?.label[locale] : undefined;
 

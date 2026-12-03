@@ -4,6 +4,7 @@ import os
 import socket
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from threading import Event, Thread
 from time import monotonic, sleep
 from uuid import uuid4
@@ -13,10 +14,41 @@ import psycopg
 import pytest
 import uvicorn
 
+from app.api.runs import visitor_event
+from app.engine.contracts import ExecutionEvent
 from app.main import create_app
 from app.workflows import customer_support
 
 ORIGIN = "http://127.0.0.1:3000"
+
+
+def test_visitor_event_keeps_usage_without_accounting_fields() -> None:
+    event = ExecutionEvent(
+        run_id=uuid4(),
+        sequence=7,
+        timestamp=datetime.now(UTC),
+        mode="live",
+        type="model.completed",
+        component="openai",
+        data={
+            "input_tokens": 40,
+            "output_tokens": 10,
+            "total_tokens": 50,
+            "usage_source": "provider_reported",
+            "api_cost_usd": "0.001",
+            "uncertain_cost_usd": None,
+            "cost_source": "price_estimate",
+        },
+    )
+    public = visitor_event(event)
+    assert public.sequence == event.sequence
+    assert public.data == {
+        "input_tokens": 40,
+        "output_tokens": 10,
+        "total_tokens": 50,
+        "usage_source": "provider_reported",
+    }
+    assert event.data["api_cost_usd"] == "0.001"
 
 
 @pytest.fixture
@@ -174,7 +206,7 @@ def test_postgres_simulation(
             range(2, len(replay) + 2)
         )
         assert replay[-1]["type"] == "workflow.completed"
-        assert replay[-1]["data"]["api_cost_usd"] == "0"
+        assert "api_cost_usd" not in replay[-1]["data"]
         assert owner.get(stream, params={"after": replay[-1]["sequence"]}).text == ""
         assert run["result"]["outcome"] == "shipped"
         assert run["result"]["message"] == "L’ordine fittizio ORD-1001 è stato spedito."

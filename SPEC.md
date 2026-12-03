@@ -80,7 +80,7 @@ Visitor selects a preset, optionally edits bounded parameters and runs it. The s
 
 The inspector presents available inputs/outputs, state changes, tool arguments/results, model metadata, routing decisions, validation, errors, real duration and usage. Distinguish repeated node invocations. A localized “Why this matters” explains the engineering concept. Link to relevant public GitHub source files; use real paths. Never expose private model reasoning, credentials, personal access-request details or other visitors’ data.
 
-Recent executions are discoverable in the workspace; visitors can reopen their own runs and recover pending approvals from the same anonymous browser session. Clearly indicate backend startup, unavailability, reconnection, limit reached, cancellation and errors. A failed free execution must never silently become paid.
+Recent executions are discoverable in the workspace; visitors can reopen their own runs and recover pending approvals from the same anonymous browser session. Clearly indicate backend startup, unavailability, reconnection, limit reached, cancellation and errors. A failed Simulation run must never silently switch to Live Mode.
 
 ## 3. Execution modes and authenticity
 
@@ -92,7 +92,7 @@ Recent executions are discoverable in the workspace; visitors can reopen their o
 | Editable bounded inputs | Yes | Yes | No |
 | Interactive approval | Yes | Yes | No new approval |
 | AI API consumption | None | Budgeted | None |
-| Access | Public | Approved session | Public |
+| Access | Public | Complimentary with session approval | Public |
 
 Simulation and Live execute the same scenario graph, tool contracts, validation and state transitions. Only the model implementation differs. A simulation adapter uses current inputs and state to produce structured decisions and tool calls; it must not return a prerecorded run or fixed event sequence. It is not expected to understand unrestricted natural language. Provide controlled examples and inputs that support meaningful behavior changes. Live may accept bounded free text where appropriate. Never describe Simulation as actual AI inference.
 
@@ -251,6 +251,8 @@ Final API contract may refine field names but retain semantics. Event families:
 
 Events remain ordered and reconnectable per run, but their sequence is not a claim that parallel operations executed serially. Durations use measured intervals. Record actual provider-reported token usage where available, including billable reasoning tokens as applicable; distinguish zero, unavailable and estimated values. Simulation has zero API cost and does not report fabricated billable tokens. Cost estimates use versioned model prices. Avoid recording every internal library call or SQL statement, streaming private reasoning, or duplicating entire state snapshots unnecessarily.
 
+Visitor metrics show technical usage such as provider-reported input and output tokens, model calls and execution duration. Public event payloads omit operational financial fields. Budget events are hidden from the workspace views, including the Inspector, Trace and timeline. Fictional scenario inputs and results retain their domain-specific figures.
+
 ### 5.4 Live Architecture View
 
 Represent actual components used by the selected run: Next.js/React, FastAPI, LangGraph, simulated model or OpenAI, relevant LangChain integration, direct Python tools, MCP client/server, PostgreSQL, Pandas/NumPy and SSE. Model libraries and protocol clients as logical components rather than falsely depicting each as a separately deployed service. Telegram is shown in access approval context, not as part of ordinary model calls. The global architecture page can include all configured components; per-run diagrams emphasize only applicable ones.
@@ -315,11 +317,11 @@ Run cleanup at backend startup and opportunistically when establishing a visitor
 
 ### 7.1 Visitor flow
 
-Live Mode is visible but locked until authorized. Free Simulation remains available independently. Visitor opens a simple request modal containing required full name and company, and optional LinkedIn profile URL. Explain purpose, forwarding to the owner via Telegram, limited duration and limits before submission. No email, password, signup or code entry. Treat these values as self-reported, not verified identities. Validate field lengths and optional URL; do not fetch arbitrary submitted URLs.
+Live Mode is visible but locked until authorized. Approved access is complimentary. Free Simulation remains available independently. Visitor opens a simple request modal containing required full name and company, and optional LinkedIn profile URL. Explain purpose, forwarding to the owner via Telegram, duration and execution limits before submission. No email, password, signup or code entry. Treat these values as self-reported, not verified identities. Validate field lengths and optional URL; do not fetch arbitrary submitted URLs.
 
 Persist the request and immediately attempt a private Telegram bot notification containing the submitted fields, timestamp and proposed grant limits, with Approve and Reject inline buttons. Report a delivery failure honestly and permit a bounded retry. Keep one outstanding request per session and prevent spam. Avoid leaking access-request details into ordinary workflow traces.
 
-The owner receives the notification on their phone and approves/rejects directly in Telegram. The backend validates and records the decision. When approved, the requesting browser automatically obtains Live access through its existing session, including on subsequent visits within validity. While waiting, visitors may continue Simulation. The UI shows pending, approved, rejected, expired, revoked or unavailable status, remaining runs and budget, and expiration. No guarantee of an immediate human response; delivery depends on service and device availability.
+The owner receives the notification on their phone and approves/rejects directly in Telegram. The backend validates and records the decision. When approved, the requesting browser automatically obtains Live access through its existing session, including on subsequent visits within validity. While waiting, visitors may continue Simulation. The UI shows pending, approved, rejected, expired, revoked or unavailable status, remaining executions and expiration. Visitor-facing pages and messages omit API costs, budgets, monetary limits, spending and reservations. Financial denials use localized access-limit messages. No guarantee of an immediate human response; delivery depends on service and device availability.
 
 ### 7.2 Grant and owner controls
 
@@ -357,7 +359,7 @@ Live is disabled by default until explicitly configured. The backend is the auth
 
 Before every paid model attempt, recheck current grant/global policy and ensure the worst-case cost fits the remaining reserved budget. Bound input/context and billable output tokens, including reasoning tokens where applicable. Use an explicit allowlisted model and current verified price configuration; account for retry attempts. Reconcile completed calls using provider-reported usage and release unused reservation at safe terminal points. On an approval pause, release unused reservations if appropriate and reacquire atomically on resume. Unknown or ambiguous provider outcomes must remain conservatively accounted for until reconciled; do not assume zero charge after timeout or crash. Do not enable uncontrolled SDK retries. Handle month rollover without losing outstanding commitments or counting them twice. Use a documented UTC monthly accounting boundary.
 
-Display consumption and available allowance, not a promise of exact provider billing. Budget controls apply to this application's accounted API usage; provider taxes, price changes, external use of the same key and unreported charges are outside that calculation. Use a dedicated API project/key where possible and provider-side controls as defense in depth, not the sole safeguard. Fail closed if usage/pricing configuration or financial persistence is unavailable. Never run paid requests merely to test deployment or on page load.
+Display estimated consumption and available financial allowance in the private Telegram administration interface. Budget controls apply to this application's accounted API usage; provider taxes, price changes, external use of the same key and unreported charges are outside that calculation. Use a dedicated API project/key where possible and provider-side controls as defense in depth, not the sole safeguard. Fail closed if usage/pricing configuration or financial persistence is unavailable. Never run paid requests merely to test deployment or on page load.
 
 ### 8.3 Basic security and resource protection
 

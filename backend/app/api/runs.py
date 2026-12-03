@@ -18,6 +18,7 @@ from app.engine.contracts import (
     ACTIVE_STATUSES,
     Approval,
     Contract,
+    ExecutionEvent,
     JsonObject,
     Locale,
     Mode,
@@ -34,6 +35,44 @@ COOKIE = "agentflow_session"
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
 INPUT_BYTES = 4096
 MAX_CURSOR = 2_147_483_647
+FINANCIAL_EVENT_FIELDS = {
+    "api_cost_usd",
+    "uncertain_cost_usd",
+    "reserved_usd",
+    "released_usd",
+    "cost_source",
+    "reservation_moved",
+}
+
+
+def visitor_reason(reason: str | None) -> str | None:
+    if reason in ("monthly_budget", "grant_budget", "run_budget"):
+        return "live_access_limit"
+    if reason in (
+        "reservation_unavailable",
+        "price_unverified",
+        "live_policy_unavailable",
+    ):
+        return "live_unconfigured"
+    if reason == "model_price_mismatch":
+        return "model_provider_unavailable"
+    return reason
+
+
+def visitor_run(run: Run) -> Run:
+    return run.model_copy(update={"reason": visitor_reason(run.reason)})
+
+
+def visitor_event(event: ExecutionEvent) -> ExecutionEvent:
+    data = {
+        key: value
+        for key, value in event.data.items()
+        if key not in FINANCIAL_EVENT_FIELDS
+        and (key != "usage_source" or value != "reservation")
+    }
+    if isinstance(reason := data.get("reason"), str):
+        data["reason"] = visitor_reason(reason)
+    return event.model_copy(update={"data": data})
 
 
 class APIError(Exception):
@@ -147,7 +186,9 @@ def error_response(request: Request, error: APIError) -> ErrorResponse:
     language = request.headers.get("accept-language", "").lower()
     index = 1 if language.startswith("it") else 2 if language.startswith("pt") else 0
     return ErrorResponse(
-        code=error.code, message=ERRORS[error.code][index], reason=error.reason
+        code=error.code,
+        message=ERRORS[error.code][index],
+        reason=visitor_reason(error.reason),
     )
 
 
@@ -255,7 +296,7 @@ async def workflows(manager: Engine) -> list[WorkflowMetadata]:
 async def create_run(request: Request, manager: Engine, owner: Owner) -> Run:
     try:
         command = CreateRun.model_validate_json(await read_json(request))
-        return await manager.start(
+        run = await manager.start(
             owner,
             network_key(request),
             command.workflow_id,
@@ -271,6 +312,7 @@ async def create_run(request: Request, manager: Engine, owner: Owner) -> Run:
         raise APIError(404, "workflow_not_found") from None
     except RunLimit as error:
         raise APIError(429, "run_limit", str(error)) from None
+    return visitor_run(run)
 
 
 async def read_json(request: Request, *, limit: int = INPUT_BYTES) -> bytearray:
@@ -293,7 +335,8 @@ async def recent_runs(
     owner: Owner,
     workflow_id: Annotated[str | None, Query(max_length=50)] = None,
 ) -> list[Run]:
-    return await manager.store.recent_runs(owner, workflow_id)
+    runs = await manager.store.recent_runs(owner, workflow_id)
+    return [visitor_run(run) for run in runs]
 
 
 @router.get("/runs/{run_id}")
@@ -301,7 +344,7 @@ async def get_run(run_id: UUID, manager: Engine, owner: Owner) -> Run:
     run = await manager.store.owned_run(owner, run_id)
     if run is None:
         raise APIError(404, "run_not_found")
-    return run
+    return visitor_run(run)
 
 
 @router.post(
@@ -331,7 +374,7 @@ async def resume_run(
         raise APIError(429, "run_limit", str(error)) from None
     if run is None:
         raise APIError(404, "run_not_found")
-    return run
+    return visitor_run(run)
 
 
 @router.post("/runs/{run_id}/cancel", dependencies=[Depends(check_origin)])
@@ -339,7 +382,7 @@ async def cancel_run(run_id: UUID, manager: Engine, owner: Owner) -> Run:
     run = await manager.cancel(owner, run_id)
     if run is None:
         raise APIError(404, "run_not_found")
-    return run
+    return visitor_run(run)
 
 
 @router.get(
@@ -377,7 +420,8 @@ async def run_events(
             if events:
                 for event in events:
                     cursor = event.sequence
-                    yield f"id: {cursor}\ndata: {event.model_dump_json()}\n\n"
+                    payload = visitor_event(event).model_dump_json()
+                    yield f"id: {cursor}\ndata: {payload}\n\n"
                 heartbeat_at = monotonic() + 10
                 continue
             if run.status not in ACTIVE_STATUSES and run.status != "awaiting_approval":

@@ -151,15 +151,13 @@ export function Overview({ workflowId, plannerTitle, copy, locale, run, events, 
   const outcome = outcomes.find((candidate) => candidate === result?.outcome);
   const reason = reasons.find((candidate) => candidate === run?.reason);
   const checkpoint = end ?? observations.pause;
-  const usd = checkpoint?.data.api_cost_usd;
-  const uncertain = checkpoint?.data.uncertain_cost_usd;
-  const live = run?.mode === "live";
-  const reported = live ? events.filter((event) => event.component === "openai"
-    && typeof event.data.total_tokens === "number") : [];
-  const tokens = reported.reduce((total, event) => total + Number(event.data.total_tokens), 0);
-  const currency = new Intl.NumberFormat(locale, {
-    style: "currency", currency: "USD", maximumFractionDigits: 14,
-  });
+  const reported = events.filter((event) => event.component === "openai"
+    && typeof event.data.total_tokens === "number");
+  const tokenMetrics = [
+    ["input_tokens", copy.inputTokens],
+    ["output_tokens", copy.outputTokens],
+    ["total_tokens", copy.reportedTokens],
+  ] as const;
 
   return (
     <section className={`lab-panel overview${launch || quality || planner ? " expanded-result" : ""}`}>
@@ -171,9 +169,10 @@ export function Overview({ workflowId, plannerTitle, copy, locale, run, events, 
         <div><dt>{planner ? copy.projectPlanner.delegations : quality ? copy.qualityCycles : launch ? copy.retries : copy.mcpCalls}</dt><dd>{events.length
           ? events.filter(planner ? plannerRequest : quality ? reviewRoute : (event) => event.type === (launch ? "retry.scheduled" : "mcp.tool.started")).length.toLocaleString(locale) : "—"}</dd></div>
         <div><dt>{copy.checkpoints}</dt><dd>{events.length ? events.filter((event) => event.type === "checkpoint.saved").length.toLocaleString(locale) : "—"}</dd></div>
-        <div><dt>{live ? copy.estimatedApiCost : copy.apiCost}</dt><dd>{typeof usd === "string" ? currency.format(Number(usd)) : "—"}</dd></div>
-        {live && reported.length > 0 && <div><dt>{copy.reportedTokens}</dt><dd>{tokens.toLocaleString(locale)}</dd></div>}
-        {live && typeof uncertain === "string" && Number(uncertain) > 0 && <div><dt>{copy.uncertainApiCost}</dt><dd>{currency.format(Number(uncertain))}</dd></div>}
+        {reported.length > 0 && tokenMetrics.map(([key, label]) => {
+          const total = reported.reduce((sum, event) => sum + Number(event.data[key]), 0);
+          return <div key={key}><dt>{label}</dt><dd>{total.toLocaleString(locale)}</dd></div>;
+        })}
       </dl>
       <div className="overview-detail">
         <section className="timeline">

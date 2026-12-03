@@ -141,7 +141,8 @@ def test_approval_owner_commands_and_live_policy(database, settings, monkeypatch
         approval = visitor.get("/access/status").json()
         assert approval["state"] == "approved"
         assert approval["grant"]["remaining_executions"] == 5
-        assert approval["grant"]["available_usd"] == "0.25"
+        assert "available_usd" not in approval["grant"]
+        assert "budget_usd" not in approval["proposed"]
         assert approval["workflow_denials"]["customer_support"] == "live_disabled"
         assert webhook(approve_update).status_code == 200
         assert webhook(decision(6, reject["callback_data"])).status_code == 200
@@ -172,7 +173,7 @@ def test_approval_owner_commands_and_live_policy(database, settings, monkeypatch
 
         with psycopg.connect(database) as conn:
             conn.execute("UPDATE app_settings SET monthly_budget_usd = 0")
-        assert visitor.post("/runs", json=LIVE).json()["reason"] == "monthly_budget"
+        assert visitor.post("/runs", json=LIVE).json()["reason"] == "live_access_limit"
         with psycopg.connect(database) as conn:
             conn.execute("UPDATE app_settings SET monthly_budget_usd = 5")
         command(8, "/status", "Live switch: enabled")

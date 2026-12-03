@@ -13,7 +13,7 @@ AgentFlow Lab is an interactive engineering portfolio. Open a ready-to-run examp
 
 ## Run and inspect
 
-**Free Simulation** runs real LangGraph graphs, Python tools, MCP and PostgreSQL persistence with deterministic, input-dependent model responses. It requires no account, provider key or Telegram configuration. **Live Mode** uses the same graphs with the OpenAI Responses API adapter, subject to owner approval and server-side financial checks. Live is disabled by default.
+**Free Simulation** runs real LangGraph graphs, Python tools, MCP and PostgreSQL persistence with deterministic, input-dependent model responses. It requires no account, provider key or Telegram configuration. **Live Mode** uses the same graphs with the OpenAI Responses API adapter. Approved access is complimentary and limited by execution count and expiration. Live is disabled by default.
 
 **Workflow View** highlights observed graph transitions, concurrent specialists, revision loops and approval pauses. **Live Architecture View** follows the components that participated in the selected execution. **Trace**, **Execution Inspector** and the timeline use the same persisted Server-Sent Events. Playback speed changes presentation. The backend’s timestamps, durations and approval state remain authoritative. Recent runs can be reopened in the same browser session. Each run captures its output language when it starts.
 
@@ -138,7 +138,7 @@ PY
 
 Visitors can submit a name, company and optional LinkedIn profile for the owner to review in Telegram. Free Simulation remains available while a request is pending. Approval creates a grant for the requesting browser. The notification flow supports one bounded retry if delivery is unconfirmed. The owner uses inline approve/reject buttons or the bot commands `/status`, `/usage`, `/requests`, `/access`, `/revoke <id>`, `/disable` and `/enable`. Approval alone leaves the global Live switch in its current state.
 
-Defaults are 24 hours, five executions and USD 0.25 per grant, with a USD 5 global cap per UTC calendar month. The Budget Guard atomically reserves run cost and consumes one execution at admission, then rechecks authorization, pricing and reservation for every attempt. A paused run releases unused capacity and reacquires the remaining allowance on resume. Unknown charges remain conservatively accounted for. The UI shows estimated API cost and separately held uncertain charges.
+Defaults are 24 hours, five executions and USD 0.25 per grant, with a USD 5 global cap per UTC calendar month. The Budget Guard atomically reserves run cost and consumes one execution at admission, then rechecks authorization, pricing and reservation for every attempt. A paused run releases unused capacity and reacquires the remaining allowance on resume. Unknown charges remain conservatively accounted for. The visitor interface shows technical metrics, remaining executions and access expiration. The private Telegram owner controls retain financial details.
 
 To restore the operational cap after a validation window, use the SQL Editor for the production Neon database used by Render. While Live is disabled, update the cap:
 

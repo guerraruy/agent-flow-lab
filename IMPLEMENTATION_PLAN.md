@@ -32,6 +32,8 @@ The specification is authoritative. The numerical defaults, library versions, ho
 
 **Required scope:** 12 tasks across 7 milestones. Optional enhancements are outside this baseline and are considered only after the required release is working. Dependencies describe the intended order, not an instruction to parallelize sessions. If a task proves larger than expected, discuss a small scope adjustment with the owner; do not generate a chain of verification-only subtasks.
 
+**Post-release UX — Complete.** Present Live Mode as complimentary with approval. Keep operational financial details private and retain technical usage, remaining executions and expiration in the visitor interface.
+
 ## 3. Task definitions
 
 Each acceptance list below describes observable behavior, not a separate exhaustive test suite. Reuse useful existing automated checks; avoid testing the same behavior repeatedly at multiple levels. Manual checks are appropriate for visual design and deployment. Use isolated local test data, and never rely on hosted state during routine development.

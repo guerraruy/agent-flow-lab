@@ -16,10 +16,9 @@ interface AccessStatus {
   requests_available: boolean;
   grant: {
     remaining_executions: number;
-    available_usd: string;
     expires_at: string;
   } | null;
-  proposed: { validity_hours: number; executions: number; budget_usd: string };
+  proposed: { validity_hours: number; executions: number };
   workflow_denials: Record<string, string | null>;
 }
 
@@ -111,13 +110,9 @@ export function denialText(copy: Copy, reason?: string | null) {
   switch (reason) {
     case "live_disabled": return copy.accessDisabled;
     case "grant_unavailable": return copy.accessGrantRequired;
-    case "grant_execution_limit": return copy.accessExpired;
-    case "monthly_budget": return copy.accessMonthly;
-    case "grant_budget": return copy.accessGrantBudget;
-    case "live_unconfigured":
-    case "price_unverified":
-    case "live_policy_unavailable":
-    case "run_budget": return copy.accessLiveUnavailable;
+    case "grant_execution_limit": return copy.accessRunsUsed;
+    case "live_access_limit": return copy.accessLimitReached;
+    case "live_unconfigured": return copy.accessLiveUnavailable;
     default: return "";
   }
 }
@@ -170,7 +165,6 @@ export function LiveAccessDialog({ access, copy, locale, workflow }: {
     .find((reason, _, all) => reason && all.every(Boolean));
   const waitUntil = status?.retry_at && new Date(status.retry_at);
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
-  const currency = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 4 });
 
   return <dialog ref={dialog} className="access-dialog" aria-labelledby={title} aria-describedby={description}
     onClose={() => access.setOpen(false)}>
@@ -199,7 +193,6 @@ export function LiveAccessDialog({ access, copy, locale, workflow }: {
 
       {grant && <dl className="access-limits">
         <div><dt>{copy.accessRuns}</dt><dd>{grant.remaining_executions.toLocaleString(locale)}</dd></div>
-        <div><dt>{copy.accessBudget}</dt><dd>{currency.format(Number(grant.available_usd))}</dd></div>
         <div><dt>{copy.accessExpiry}</dt><dd><time dateTime={grant.expires_at}>{date.format(new Date(grant.expires_at))}</time></dd></div>
       </dl>}
       {access.error && <p className="access-error" role="alert">{access.error}</p>}
@@ -221,7 +214,6 @@ export function LiveAccessDialog({ access, copy, locale, workflow }: {
             style: "unit", unit: "hour", unitDisplay: "short",
           }).format(status.proposed.validity_hours)}</dd></div>
           <div><dt>{copy.accessRunLimit}</dt><dd>{status.proposed.executions.toLocaleString(locale)}</dd></div>
-          <div><dt>{copy.accessBudgetLimit}</dt><dd>{currency.format(Number(status.proposed.budget_usd))}</dd></div>
         </dl>
         <div className="access-fields">
           <label>{copy.accessName}<input name="full_name" autoComplete="name" required maxLength={100} /></label>

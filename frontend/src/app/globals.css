@@ -218,14 +218,13 @@ a { text-underline-offset: .25em; }
   background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
 }
 .access-limits div { padding: .62rem .75rem; background: var(--panel-soft); }
-.access-limits div:last-child { grid-column: 1 / -1; }
 .access-limits dt { color: var(--muted); font-size: .76rem; margin-bottom: .2rem; }
 .access-limits dd { color: var(--text); font: 650 .85rem var(--mono); overflow-wrap: anywhere; }
 @media (max-width: 430px) {
   .access-fields { grid-template-columns: 1fr; }
 }
 .access-proposal {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem;
   padding: .65rem .75rem; background: var(--panel-soft); border-radius: 9px;
 }
 .access-proposal dt { color: var(--muted); font-size: .73rem; }

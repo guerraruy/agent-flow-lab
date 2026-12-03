@@ -184,7 +184,7 @@
 .fixture-controls { border-top: 1px solid var(--line); padding-top: .5rem; }
 .fixture-controls summary { font-size: .76rem; font-weight: 650; cursor: pointer; }
 .fixture-controls p, .fixture-controls label { margin-top: .5rem; }
-.metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.metrics { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
 @media (max-width: 900px) { .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 680px) {
   .flow-canvas[data-view="workflow"] { height: 445px; }
