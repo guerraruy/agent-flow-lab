@@ -150,8 +150,11 @@ CLASSIFY = ModelOperation(
     "classify_request",
     Decision,
     choose_action,
-    "Choose get_order for supported fictional retail requests. Choose unsupported "
-    "for other requests.",
+    "Route by the request_type field. For order_status, delivery_status, refund, "
+    "duplicate_payment, cancellation, or missing_shipment, return action=get_order "
+    "to look up the supplied order ID. For request_type=other, return "
+    "action=unsupported. This is a fictional retailer. Eligibility and order "
+    "existence are checked after lookup.",
 )
 SELECT = ModelOperation(
     "select_read_tools",
