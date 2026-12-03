@@ -28,7 +28,7 @@ The specification is authoritative. The numerical defaults, library versions, ho
 | M4 — Restricted Live (Complete) | 4.2 | Telegram request/approval, owner controls and visitor access UI | 4.1 | Complete |
 | M5 — Portfolio experience (Complete) | 5.1 | Visual/UX completion, localization, retention and public documentation | 4.2 | Complete |
 | M6 — Release | 6.1 | Free/authorized hosting setup, canonical domain and hosted smoke | 5.1 | Complete — hosted Simulation, SSE reconnect, same-session approval and automatic startup from confirmed Render spin-down passed. |
-| M6 — Release | 6.2 | Authorized representative Live validation and release closure | 6.1 | Not started |
+| M6 — Release | 6.2 | Authorized representative Live validation and release closure | 6.1 | Ready for review — owner accepted all four hosted Live runs. Cumulative cost was USD 0.0027917. Live is disabled and both validation grants are revoked. Browser access was unavailable for direct Live workspace inspection. Documentation review, owner publication and signed-out source and README checks remain before closure. |
 
 **Required scope:** 12 tasks across 7 milestones. Optional enhancements are outside this baseline and are considered only after the required release is working. Dependencies describe the intended order, not an instruction to parallelize sessions. If a task proves larger than expected, discuss a small scope adjustment with the owner; do not generate a chain of verification-only subtasks.
 

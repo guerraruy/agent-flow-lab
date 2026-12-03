@@ -2,6 +2,8 @@
 
 AgentFlow Lab is an interactive engineering portfolio. Open a ready-to-run example, adjust its inputs, and follow the decisions, tools and persisted state behind the result. The interface supports English, Italian and Brazilian Portuguese, with Dark, Light and System themes.
 
+[Open AgentFlow Lab](https://agentflow.ruyguerra.dev)
+
 | Workflow | Agentic pattern | Try it |
 | --- | --- | --- |
 | Customer Support | Model-selected tools, conditional routing and persistent human approval | Start with **Damaged item refund**. Approve or reject the fictional proposal, or change the order age to 31 days to see the eligibility path. |
@@ -44,22 +46,22 @@ Run selected backend tests with `uv run --locked pytest` from `backend/`. Set `A
 
 ## Deployment configuration
 
-The public Simulation workspace is at [agentflow.ruyguerra.dev](https://agentflow.ruyguerra.dev). Vercel serves Next.js, and browsers connect directly to [api.agentflow.ruyguerra.dev](https://api.agentflow.ruyguerra.dev) on Render for REST and SSE. A separate Neon PostgreSQL 18 database stores sessions, demo data, events and native LangGraph checkpoints. The FastAPI container hosts the local MCP subprocess. Live Mode is disabled.
+The public Simulation workspace is at [agentflow.ruyguerra.dev](https://agentflow.ruyguerra.dev). Vercel serves Next.js, and browsers connect directly to [api.agentflow.ruyguerra.dev](https://api.agentflow.ruyguerra.dev) on Render for REST and SSE. A separate Neon PostgreSQL 18 database stores sessions, demo data, events and native LangGraph checkpoints. The FastAPI container hosts the local MCP subprocess. Live Mode requires operator enablement and a session grant.
 
 | Setting | Location and use |
 | --- | --- |
 | `NEXT_PUBLIC_API_URL` | Vercel Production build environment. Set to `https://api.agentflow.ruyguerra.dev` and rebuild after any change. |
 | `DATABASE_URL` | Render secret. Use the direct TLS PostgreSQL connection for the dedicated AgentFlow database. |
 | `FRONTEND_ORIGINS`, `COOKIE_SECURE` | Render Blueprint sets `https://agentflow.ruyguerra.dev` and `true`. This enables exact-origin credentialed CORS and the host-only `Secure`, `HttpOnly`, `SameSite=Lax` API session cookie. Browser mutations also check the request origin. |
-| `OPENAI_API_KEY`, `LIVE_POLICY_JSON` | Leave both unset for the hosted Simulation release. New databases initialize the global Live switch to off. |
+| `OPENAI_API_KEY`, `LIVE_POLICY_JSON` | Render-only settings for approved Live operation. Leave both unset for a Simulation-only deployment. New databases initialize the global Live switch to off. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_OWNER_USER_ID`, `TELEGRAM_OWNER_CHAT_ID` | Optional backend settings for the private owner bot. Configure a webhook separately under `/webhooks/telegram`. |
 
-### Deploy from the private repository
+### Deploy from GitHub
 
 1. Check the existing provider dashboards for available capacity. On Vercel, check the personal Hobby team's project and usage allowances. On Render, check the Hobby workspace's remaining Free instance hours, bandwidth, build minutes, custom-domain slots and billing settings. Render can charge for bandwidth overages when a payment method is linked. Confirm a zero-cost path before provisioning and leave other projects and their billing settings alone. On Neon, check project and storage capacity. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Render pricing](https://render.com/pricing) · [Render bandwidth](https://render.com/docs/outbound-bandwidth) · [Neon pricing](https://neon.com/pricing)
 2. Create a dedicated Neon Free project in AWS Frankfurt with an empty database. In **Connect**, turn off connection pooling and obtain the direct PostgreSQL connection string with TLS enabled. Alembic seeds the fictional retailer rows, and Product Launch reads its bundled fictional dataset.
 3. Give the Render and Vercel GitHub integrations access to `guerraruy/agent-flow-lab` in the owner's GitHub account. On Render, create a **Blueprint** from `main` and the root `render.yaml`. Confirm the preview shows one new `agentflow-lab-api` Docker web service in Frankfurt on Free compute. Enter the connection string directly in Render's `DATABASE_URL` secret field. The same setting accepts a compatible PostgreSQL URL from another provider. Leave the OpenAI and Telegram settings unset for the initial Simulation deployment. Auto-deploy is off for the backend. Run manual deploys when the service is quiet, since a restart can interrupt an active execution. [Render Git integration](https://render.com/docs/git-provider)
-4. On Vercel, import the personal private repository into the owner's Hobby team. Use production branch `main`, Root Directory `frontend`, Next.js and Node.js `22.x`. Add `NEXT_PUBLIC_API_URL` to Production before the build. Use a commit associated with the owner's linked GitHub identity. Signed-out GitHub source-link verification is deferred until the owner publishes the repository in Task 6.2. [Vercel private Git deployments](https://vercel.com/docs/git#deploying-private-git-repositories) · [Vercel monorepos](https://vercel.com/docs/monorepos)
+4. On Vercel, import the repository into the owner's Hobby team. Use production branch `main`, Root Directory `frontend`, Next.js and Node.js `22.x`. Add `NEXT_PUBLIC_API_URL` to Production before the build. Use a commit associated with the owner's linked GitHub identity. [Vercel Git deployments](https://vercel.com/docs/git) · [Vercel monorepos](https://vercel.com/docs/monorepos)
 
 The Docker startup command runs `alembic upgrade head` and starts one Uvicorn worker on Render's `PORT`. FastAPI initializes the native checkpoint tables and one local MCP subprocess before accepting traffic. The database pool has one minimum and eight maximum connections, with separate short-lived MCP connections. Render uses its default TCP health probe. Check Render's deploy logs for startup, query `SELECT version_num FROM alembic_version;` in the Neon SQL Editor to confirm migration `0006`, and call `/health` on demand to check PostgreSQL and confirm `live_enabled: false`. [Render health checks](https://render.com/docs/health-checks)
 
@@ -137,6 +139,32 @@ PY
 Visitors can submit a name, company and optional LinkedIn profile for the owner to review in Telegram. Free Simulation remains available while a request is pending. Approval creates a grant for the requesting browser. The notification flow supports one bounded retry if delivery is unconfirmed. The owner uses inline approve/reject buttons or the bot commands `/status`, `/usage`, `/requests`, `/access`, `/revoke <id>`, `/disable` and `/enable`. Approval alone leaves the global Live switch in its current state.
 
 Defaults are 24 hours, five executions and USD 0.25 per grant, with a USD 5 global cap per UTC calendar month. The Budget Guard atomically reserves run cost and consumes one execution at admission, then rechecks authorization, pricing and reservation for every attempt. A paused run releases unused capacity and reacquires the remaining allowance on resume. Unknown charges remain conservatively accounted for. The UI shows estimated API cost and separately held uncertain charges.
+
+To restore the operational cap after a validation window, use the SQL Editor for the production Neon database used by Render. While Live is disabled, update the cap:
+
+```sql
+UPDATE app_settings
+SET monthly_budget_usd = 5.00
+WHERE singleton AND NOT live_enabled
+RETURNING monthly_budget_usd, live_enabled;
+```
+
+Confirm that the returned row shows USD 5.00 and `false`. Use the owner bot’s `/usage` command to confirm the new cap and the recorded spend for the current UTC month. The update changes only the cap. The usage ledger, reservations and grants retain their existing records.
+
+For authorized Live operation, enter a dedicated OpenAI project key directly in the Render service's Environment settings. The adapter defaults to `gpt-6-luna` with low reasoning effort. Set `prices.gpt-6-luna.verified_through` in `LIVE_POLICY_JSON` to the last UTC date the configured prices are approved for use. The guard requires a current verification date before allowing a provider attempt. As checked on 2026-12-03, the Standard short-context rates per million tokens were USD 0.10 uncached input, USD 0.01 cached input, USD 0.125 for 30-minute cache writes and USD 0.50 output. Output already includes billable reasoning tokens. [OpenAI model](https://developers.openai.com/api/docs/models/gpt-6-luna) · [OpenAI pricing](https://developers.openai.com/api/docs/pricing) · [Render environment settings](https://render.com/docs/configure-environment-variables)
+
+### Hosted Live validation
+
+The December 3, 2026 validation used OpenAI `gpt-6-luna` with low reasoning on the deployed Render service. Dedicated sessions were approved through Telegram, and a separate anonymous session was refused Live admission. Usage and cost were checked against persisted execution events. After validation, both session grants were revoked and hosted Live Mode was confirmed disabled.
+
+| Workflow | Provider calls | Input / output tokens | Estimated API cost (USD) | Observed outcome |
+| --- | ---: | ---: | ---: | --- |
+| Customer Support | 3 | 837 / 84 | 0.0001257 | The corrected refund run selected shipment and payment tools, completed three MCP reads, and resumed from a persisted approval to record one fictional EUR 89.90 refund. |
+| Product Launch | 4 | 1,260 / 618 | 0.0004350 | Parallel specialists produced structured findings and a recommendation. Financial facts and sensitivity matched deterministic calculations. |
+| Quality Review | 4 | 2,815 / 1,882 | 0.0012225 | One feedback-driven revision. Scores 85 and 86. Stopped at the two-iteration limit without meeting the threshold of 100. |
+| Project Planner | 7 | 3,266 / 870 | 0.0007616 | The supervisor delegated to resource, technical and schedule specialists, then returned a feasible plan. Deterministic feasibility checks reproduced the result. |
+
+Two earlier Support attempts took the unsupported route before the classifier prompt was clarified. They consumed four calls and 1,033 tokens at an estimated USD 0.0002469. Including those attempts, total estimated API cost was USD 0.0027917 across 22 calls and 12,665 provider-reported tokens. The 3,813 output tokens include 1,965 reasoning tokens. No cache reads, cache writes or uncertain charges were recorded. Browser access was unavailable for direct inspection of the Live workspace.
 
 ### Retention and operating limits
 
