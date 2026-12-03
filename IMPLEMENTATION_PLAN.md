@@ -1,7 +1,7 @@
 # AgentFlow Lab — Implementation Plan
 
 **Version:** 1.0  
-**Status:** Implementation started\
+**Status:** Public release complete\
 **Requirements:** [SPEC.md](SPEC.md) (approved planning baseline)  
 **Working instructions:** [AGENTS.md](AGENTS.md)
 
@@ -27,8 +27,8 @@ The specification is authoritative. The numerical defaults, library versions, ho
 | M4 — Restricted Live (Complete) | 4.1 | Budget guard, grant policy and protected real-model adapter | 3.2 | Complete |
 | M4 — Restricted Live (Complete) | 4.2 | Telegram request/approval, owner controls and visitor access UI | 4.1 | Complete |
 | M5 — Portfolio experience (Complete) | 5.1 | Visual/UX completion, localization, retention and public documentation | 4.2 | Complete |
-| M6 — Release | 6.1 | Free/authorized hosting setup, canonical domain and hosted smoke | 5.1 | Complete — hosted Simulation, SSE reconnect, same-session approval and automatic startup from confirmed Render spin-down passed. |
-| M6 — Release | 6.2 | Authorized representative Live validation and release closure | 6.1 | Ready for review — owner accepted all four hosted Live runs. Cumulative cost was USD 0.0027917. Live is disabled and both validation grants are revoked. Browser access was unavailable for direct Live workspace inspection. Documentation review, owner publication and signed-out source and README checks remain before closure. |
+| M6 — Release (Complete) | 6.1 | Free/authorized hosting setup, canonical domain and hosted smoke | 5.1 | Complete — hosted Simulation, SSE reconnect, same-session approval and automatic startup from confirmed Render spin-down passed. |
+| M6 — Release (Complete) | 6.2 | Authorized representative Live validation and release closure | 6.1 | Complete — owner accepted all four hosted Live validations. The public application, repository, contextual source links and README links were verified signed out. Accounted validation cost was USD 0.0027917. The owner restored the USD 5.00 monthly cap. Live remains disabled and both validation grants are revoked. The owner accepted the limitation on direct browser inspection of saved Live runs. |
 
 **Required scope:** 12 tasks across 7 milestones. Optional enhancements are outside this baseline and are considered only after the required release is working. Dependencies describe the intended order, not an instruction to parallelize sessions. If a task proves larger than expected, discuss a small scope adjustment with the owner; do not generate a chain of verification-only subtasks.
 

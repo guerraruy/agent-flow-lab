@@ -2,7 +2,7 @@
 
 AgentFlow Lab is an interactive engineering portfolio. Open a ready-to-run example, adjust its inputs, and follow the decisions, tools and persisted state behind the result. The interface supports English, Italian and Brazilian Portuguese, with Dark, Light and System themes.
 
-[Open AgentFlow Lab](https://agentflow.ruyguerra.dev)
+[Open AgentFlow Lab](https://agentflow.ruyguerra.dev) · [Browse the source on GitHub](https://github.com/guerraruy/agent-flow-lab)
 
 | Workflow | Agentic pattern | Try it |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ Run selected backend tests with `uv run --locked pytest` from `backend/`. Set `A
 
 ## Deployment configuration
 
-The public Simulation workspace is at [agentflow.ruyguerra.dev](https://agentflow.ruyguerra.dev). Vercel serves Next.js, and browsers connect directly to [api.agentflow.ruyguerra.dev](https://api.agentflow.ruyguerra.dev) on Render for REST and SSE. A separate Neon PostgreSQL 18 database stores sessions, demo data, events and native LangGraph checkpoints. The FastAPI container hosts the local MCP subprocess. Live Mode requires operator enablement and a session grant.
+The public Simulation workspace is at [agentflow.ruyguerra.dev](https://agentflow.ruyguerra.dev). Vercel serves Next.js, and browsers connect directly to the Render API at `api.agentflow.ruyguerra.dev` for REST and SSE. The API exposes a [public health endpoint](https://api.agentflow.ruyguerra.dev/health). A separate Neon PostgreSQL 18 database stores sessions, demo data, events and native LangGraph checkpoints. The FastAPI container hosts the local MCP subprocess. Live Mode is disabled at public release and requires operator enablement and a session grant.
 
 | Setting | Location and use |
 | --- | --- |
@@ -155,7 +155,7 @@ For authorized Live operation, enter a dedicated OpenAI project key directly in 
 
 ### Hosted Live validation
 
-The December 3, 2026 validation used OpenAI `gpt-6-luna` with low reasoning on the deployed Render service. Dedicated sessions were approved through Telegram, and a separate anonymous session was refused Live admission. Usage and cost were checked against persisted execution events. After validation, both session grants were revoked and hosted Live Mode was confirmed disabled.
+The December 3, 2026 validation used OpenAI `gpt-6-luna` with low reasoning on the deployed Render service. Dedicated sessions were approved through Telegram, and a separate anonymous session was refused Live admission. Usage and cost were checked against persisted execution events. After validation, both session grants were revoked and hosted Live Mode was confirmed disabled. The owner restored the operational monthly cap to USD 5.00, and the validation charges remained recorded.
 
 | Workflow | Provider calls | Input / output tokens | Estimated API cost (USD) | Observed outcome |
 | --- | ---: | ---: | ---: | --- |
